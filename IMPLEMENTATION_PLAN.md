@@ -39,6 +39,7 @@ New code (all in `Finna/`):
 Part 1 — `api/` (FastAPI + uvicorn; stateless; localhost in v1, horizontally scalable later):
 
 - `api/main.py` — `POST /compile` (text or PDF upload; PDF routing via `scripts/pdf_input.py`) → Ember via `scripts/openai-with-trace.py` → strict JSON + usage/cost. Async handlers, Ember client semaphore, shared cache interface (`scripts/compile_cache.py` on disk in v1, Redis-ready key scheme). `--force` bypass header/query for reprocessing.
+- `scripts/sanitize_input.py` — PRIVACY PRE-PASS (local-only, $0, DONE): redaction default-ON (confirmation locators, e-tickets, emails, phones → placeholders + count report); opt-in Private mode shifts absolute dates by random ±7..60 days (relatives like "3 nights" untouched), offset stored per-compile and reversed on ISO date fields in Ember's JSON output. Sanitized fixtures (e.g. Mérida's XXXXXX codes) double as proof redaction doesn't break extraction.
 - `scripts/compile_itinerary.py` — thin CLI client of Part 1 for tests: `--text/--pdf [--force]` → saves JSON to `telemetry/`.
 - `scripts/assemble_overpass.py` — deterministic QL builder: tested area/POI templates + Ember's tags/bboxes → `overpass_ql[]`. Ember never writes syntax.
 - `scripts/run_batch_benchmark.py` — HEADLINE Scale deliverable: N trip snippets (realistic messy corpus: forum-style reports + synthetic typo variants) → timed compiles with cache on → trips/sec, cost/trip, failure rate → README Scale table.

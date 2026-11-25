@@ -120,3 +120,7 @@ Prior work: [Vegrún](https://github.com/iolaire) — multi-modal mapping platfo
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Privacy (local pre-pass, $0)
+
+`scripts/sanitize_input.py` runs before any Ember call: booking codes, e-ticket numbers, emails, and phone numbers are redacted by default (count report, values never logged). Opt-in **Private mode** shifts absolute travel dates by a random ±7–60 days so real dates never reach the model; the offset is reversed on structured date fields in the output. Paste real itineraries without sending real PII.
