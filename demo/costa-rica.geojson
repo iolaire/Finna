@@ -1,0 +1,290 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 1,
+    "kind": "stay",
+    "city": "San José",
+    "nights": 1
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 2,
+    "kind": "stay",
+    "city": "Arenal",
+    "nights": 3,
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.6453,
+     10.4719
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 3,
+    "kind": "stay",
+    "city": "Jacó",
+    "nights": 2,
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.6333,
+     9.6167
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 4,
+    "kind": "stay",
+    "city": "San José",
+    "nights": 1
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Arenal Volcano",
+    "city": "Arenal",
+    "fallback": true,
+    "fallback_reason": "query returned 0 elements; city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.6453,
+     10.4719
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Peñas Blancas River",
+    "city": "Arenal",
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.6453,
+     10.4719
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "National Theater",
+    "city": "San José",
+    "fallback": true,
+    "fallback_reason": "query returned 0 elements; city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Art Museum",
+    "city": "San José",
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Metropolitan Cathedral",
+    "city": "San José",
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Central Market",
+    "city": "San José",
+    "fallback": true,
+    "fallback_reason": "query returned 0 elements; city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -84.0907,
+     9.9281
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 1,
+    "kind": "leg",
+    "mode": "flight",
+    "from": "Washington",
+    "to": "San José"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -77.0369,
+      38.9072
+     ],
+     [
+      -84.0907,
+      9.9281
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 2,
+    "kind": "leg",
+    "mode": "transfer (inferred -- ground travel in itinerary uses transfers and no mode is specified for this leg)",
+    "from": "San José",
+    "to": "Arenal"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -84.0907,
+      9.9281
+     ],
+     [
+      -84.6453,
+      10.4719
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 3,
+    "kind": "leg",
+    "mode": "transfer (inferred -- ground travel in itinerary uses transfers and no mode is specified for this leg)",
+    "from": "Arenal",
+    "to": "Jacó"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -84.6453,
+      10.4719
+     ],
+     [
+      -84.6333,
+      9.6167
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 4,
+    "kind": "leg",
+    "mode": "transfer",
+    "from": "Jacó",
+    "to": "San José"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -84.6333,
+      9.6167
+     ],
+     [
+      -84.0907,
+      9.9281
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 5,
+    "kind": "leg",
+    "mode": "flight",
+    "from": "San José",
+    "to": "Washington"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -84.0907,
+      9.9281
+     ],
+     [
+      -77.0369,
+      38.9072
+     ]
+    ]
+   }
+  }
+ ]
+}

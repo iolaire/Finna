@@ -104,6 +104,24 @@ Rubric source: `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.
 - [ ] Prompt/token trace: screenshot of Usage page (Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl` (+ `/export` Trajectory JSON if Muse Code was used)
 - [ ] Spend ≤ $10, new work only, no banned-category content
 
+## Scale benchmark (measured Nov 25, 100 trips)
+
+Corpus: 100 blurbs from 10 hand-written rich seeds x 10 seeded typo/chatter/trim variants (`data/benchmark_corpus/seeds/`, seed 11) — messy narratives, booking exports, airline emails, hotel quotes, forum posts, chat logs, day-by-days, brochures, group threads, bleisure (mean 120 words; two seeds carry clearly-fake PII to exercise redaction). Cold = `force=true` (real Ember spend), warm = cache hits. Concurrency 8, single localhost API (2 workers).
+
+| Metric | Result |
+|---|---|
+| Itineraries (cold, uncached) | 100/100 ok |
+| Wall-clock, cold | 109.0s (concurrency=8) |
+| Wall-clock, warm (cached) | 0.1s → 1092 trips/sec |
+| Input tokens, cold | 43,235 |
+| Output tokens, cold | 376,282 (Ember reasons heavily — completion dominates) |
+| API cost, cold total | $0.1925 |
+| Cost per trip | $0.001925 |
+| Schema conformance | 100/100 (100%) |
+| Median compile latency | 8089 ms |
+
+Probe tiers (live Overpass, midday): Poland 4 area / 1 exact (Manufaktura, country-scoped) / 1 centroid; Costa Rica 2 area / 8 centroid (congestion-driven — the fallback chain held, zero crashes). Raw: `telemetry/benchmark-last.json`.
+
 ## Examples
 
 - [`examples/poland-trip.md`](examples/poland-trip.md) — September Poland trip: messy 12-night narrative → sequenced stays, train legs, canonicalized POIs, Overpass QL + GeoJSON.

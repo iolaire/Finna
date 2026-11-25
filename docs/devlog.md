@@ -30,6 +30,22 @@ Running build journal. Newest entries FIRST. Updated at each milestone (phase co
 - Fixture updated (1 POI, stay notes, dropped krasnale block, added Wroclaw stay block, checklist). Live verification: 6 blocks, Lodz note carries murals, Wroclaw note carries dwarf-hunting, mall pinned by name.
 - Ripple: video beat 'dwarf POIs' becomes a stay-note badge; plan wording to update at next plan touch.
 
+## Nov 25 — Phase 2 DONE (uncommitted)
+- Validator (`validate_overpass.py`): parse + multi-mirror server-side probe (proper UA, backoff, sequential) → tiers exact/area/centroid with fallback reasons. `POST /probe` added to API.
+- Country-scoped named-POI queries (`area ISO3166-1`): fixes ambiguous cities (San José); name-filter-only gate (tag-only POIs stay city-scoped — a bare tourism tag across a country would flood). Manufaktura verified EXACT via PL scope (21 hits, 42s).
+- Exonym handling centralized in assembler (`_canonical_city` reused by validator); Washington, D.C. centroid added (33 cities) for flight legs.
+- `build_geojson.py`: points from tier report, legs via centroids, provenance flags, strict validation. `demo/poland.geojson` (10 feats, tiers 4 area/1 exact/1 centroid) + `demo/costa-rica.geojson` (15 feats, 2 area/8 centroid — midday congestion, fallback held).
+- Benchmark: 100-blurb seeded corpus + async runner. Infra bug found (sync Ember client serialized the event loop) → `asyncio.to_thread` + 2 workers. Measured: 100/100 ok, 109s cold, 1092 trips/s warm, $0.1925 total ($0.0019/trip), 100% schema conformance. Session spend ≈ $0.44/$10.
+
+## Nov 25 — Benchmark spend guard (uncommitted)
+- Full 100-trip runs are milestone-only (~$0.19). Runner now defaults to `--n 10` smoke (~$0.02, 26s, stride-picked across archetypes) with a cost estimate printed up front; full runs need explicit `--n 100`.
+- Smoke results save to `telemetry/benchmark-smoke.json`; `benchmark-last.json` is milestone-only (today's smoke overwrote the 100-run raw JSON before the guard — table values survive in README/plan).
+
+## Nov 25 — Rich benchmark corpus v2 (uncommitted)
+- Rejected web scraping for corpus (copyright in public repo + strangers' PII + ToS risk). Instead: 10 hand-written rich seeds (150–400 words) across real paste formats — messy memory, Kayak export, airline email, hotel quote, forum post, chat log, day-by-day, cruise brochure, group thread, bleisure.
+- Two seeds carry clearly-fake PII (555 numbers, test codes) to exercise the redaction path. Generator now reads `seeds/*.md`. Corpus: 100 files, mean 120 words (was ~45).
+- Smoke on v2: 10/10 ok, 100% conformance, $0.0031/trip (richer inputs cost more, as expected). Full 100 re-run deferred to next milestone per spend-guard policy.
+
 ## Next
 - Phase 1 core: `api/main.py` (`POST /compile` + static) + `scripts/assemble_overpass.py`, Costa Rica PDF path first.
 

@@ -82,18 +82,22 @@ Goal: kill unknowns before building.
 - [ ] Fallback: `data/centroids.json` (31 cities, done) — exact → area → centroid; sets `fallback:true` + reason; never drops a feature silently.
 - [ ] GeoJSON build + validate (FeatureCollection, no chatter in properties, inferred/fallback flags preserved).
 - [ ] Update fixture checklists from "block render" to fallback wording (Poland + Costa Rica first).
-- [ ] Scale benchmark (headline deliverable): build `data/benchmark_corpus/` (50–100 realistic blurbs: forum-style trip reports + synthetic typo variants) → `scripts/run_batch_benchmark.py` (async, concurrency=8) prints a ready-to-paste Markdown table → README Scale table + project description.
-  Expected shape:
+- [x] Scale benchmark MEASURED (headline deliverable): `data/benchmark_corpus/` (100 seeded blurbs: 10 archetypes x 10 typo/chatter/trim variants, `scripts/make_benchmark_corpus.py`) → `scripts/run_batch_benchmark.py` (async, concurrency=8, cold force=true + warm cache passes) → README Scale table + project description.
+  Measured Nov 25 (raw: `telemetry/benchmark-last.json`):
   | Metric | Result |
   |---|---|
-  | Total Itineraries Evaluated | 100 trips |
-  | Wall-clock Runtime | ~18s (async, concurrency=8) |
-  | Total Tokens Consumed | ~28k tokens |
-  | Total API Cost | ~$0.006 USD |
-  | Cost per Processed Trip | ~$0.00006 USD |
-  | Schema Conformance | 100% |
-  | Fallback Degradation Rate | ~4% (handled gracefully via centroids) |
-- **Done when:** `demo/costa-rica.geojson` + `demo/poland.geojson` build with zero validator crashes; every feature carries provenance; empty-Overpass case demonstrably falls back; benchmark table (trips/sec, $/trip, failure %) pasted into README — Scale story locked BEFORE UI work starts.
+  | Itineraries (cold, uncached) | 100/100 ok |
+  | Wall-clock, cold | 109.0s (concurrency=8) |
+  | Wall-clock, warm (cached) | 0.1s → 1092 trips/sec |
+  | Input tokens, cold | 43,235 |
+  | Output tokens, cold | 376,282 (reasoning-heavy) |
+  | Total API cost | $0.1925 |
+  | Cost per trip | $0.001925 |
+  | Schema conformance | 100/100 |
+  | Median compile latency | 8089 ms |
+  Probe tiers (live, midday): Poland 4 area / 1 exact / 1 centroid; Costa Rica 2 area / 8 centroid (congestion; fallback held, zero crashes).
+  Infra lesson: sync Ember client blocked the event loop (100 trips crawled) → `asyncio.to_thread` + `--workers 2` fixed it.
+- **Done when:** `demo/costa-rica.geojson` + `demo/poland.geojson` build with zero validator crashes ✓ (10 + 15 features, 0 omitted); every feature carries provenance ✓; empty-Overpass case demonstrably falls back ✓; benchmark table pasted into README ✓ — Scale story locked BEFORE UI work starts.
 
 ## Phase 3 — Static UI on FastAPI (1 day; Flask cut)
 

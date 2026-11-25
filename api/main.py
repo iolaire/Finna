@@ -4,6 +4,7 @@ POST /compile (text or PDF upload) -> single Ember extraction call
 -> deterministic Overpass assembly -> JSON + usage/cost.
 Also serves the static MapLibre page (/). No Flask, one service.
 """
+import asyncio
 import base64
 import hashlib
 import io
@@ -110,6 +111,17 @@ def _compile_document(raw_text, source, force=False, date_offset=False, use_pres
     return payload
 
 
+@app.post("/probe")
+async def probe_endpoint(block: dict):
+    import validate_overpass as validator
+    errs = assemble_overpass.validate_ql(block.get("overpass_ql", ""))
+    if errs:
+        return {"id": block.get("id"), "tier": "centroid", "fallback": True,
+                "fallback_reason": "QL parse: " + "; ".join(errs), "elements": 0}
+    els, meta = validator.probe(block.get("overpass_ql", ""))
+    return validator.tier_for(block, els, meta)
+
+
 @app.post("/compile")
 async def compile_endpoint(
     text: str = Form(None),
@@ -120,6 +132,7 @@ async def compile_endpoint(
 ):
     if file is not None:
         raw_bytes = await file.read()
+        fname = file.filename or "upload.pdf"
         tmp = ROOT / ".finna-cache" / ("upload-%d.pdf" % int(time.time() * 1000))
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(raw_bytes)
@@ -134,47 +147,11 @@ async def compile_endpoint(
                     decision["route"] = "extracted_text"
                     route = "extracted_text"
             if route == "native_pdf" or route == "native_pdf_forced":
-                key = cache.cache_key_for(
-                    json.dumps({"input": "pdf-sha:%s" % hashlib.sha256(raw_bytes).hexdigest()}, sort_keys=True),
-                    prompt_version=PROMPT_VERSION, model=MODEL,
-                )
-                if not force:
-                    hit = cache.get_cached(key)
-                    if isinstance(hit, dict) and "payload" in hit:
-                        payload = dict(hit["payload"])
-                        payload["cache_hit"] = True
-                        return payload
-                b64 = base64.b64encode(raw_bytes).decode()
-                messages = [
-                    {"role": "system", "content": EXTRACTION_SYSTEM},
-                    {"role": "user", "content": [
-                        {"type": "text", "text": "Extract the itinerary from the attached vendor PDF into the strict JSON schema."},
-                        {"type": "file", "file": {"filename": file.filename or "upload.pdf", "file_data": "data:application/pdf;base64," + b64}},
-                    ]},
-                ]
-                resp = tracer_mod.call_muse_ember_with_trace(
-                    messages, response_format={"type": "json_object"}
-                )
-                itinerary = json.loads(resp.choices[0].message.content)
-                blocks = assemble_overpass.assemble(itinerary)
-                usage = getattr(resp, "usage", None)
-                pt = int(getattr(usage, "prompt_tokens", 0) or 0)
-                ct = int(getattr(usage, "completion_tokens", 0) or 0)
-                _t, _r, cost = tracer_mod.calculate_cost(pt, ct, 0, pt)
-                payload = {
-                    "itinerary": itinerary, "overpass": blocks,
-                    "usage": {"prompt_tokens": pt, "completion_tokens": ct},
-                    "cost_usd": round(cost, 6), "cache_hit": False,
-                    "redactions": {"note": "native PDF path; text redaction skipped"},
-                    "offset_days": 0,
-                    "pdf_route": decision,
-                }
-                cache.put_cached(key, payload)
-                return payload
+                return await asyncio.to_thread(_compile_pdf_native, raw_bytes, fname, force, decision)
             extras = pdf_input.get_pdf_text_for_ember(tmp, decision)
             if extras is None:
                 return JSONResponse(status_code=422, content={"error": "no extractable text", "pdf_route": decision})
-            return _compile_document(extras, "pdf-text", force, date_offset, presidio, decision)
+            return await asyncio.to_thread(_compile_document, extras, "pdf-text", force, date_offset, presidio, decision)
         finally:
             try:
                 tmp.unlink()
@@ -182,4 +159,47 @@ async def compile_endpoint(
                 pass
     if not text or not text.strip():
         return JSONResponse(status_code=400, content={"error": "provide text or upload a PDF"})
-    return _compile_document(text, "text", force, date_offset, presidio)
+    return await asyncio.to_thread(_compile_document, text, "text", force, date_offset, presidio)
+
+
+def _compile_pdf_native(raw_bytes, filename, force, decision):
+    key = cache.cache_key_for(
+        json.dumps({"input": "pdf-sha:%s" % hashlib.sha256(raw_bytes).hexdigest()}, sort_keys=True),
+        prompt_version=PROMPT_VERSION, model=MODEL,
+    )
+    if not force:
+        hit = cache.get_cached(key)
+        if isinstance(hit, dict) and "payload" in hit:
+            payload = dict(hit["payload"])
+            payload["cache_hit"] = True
+            return payload
+    b64 = base64.b64encode(raw_bytes).decode()
+    messages = [
+        {"role": "system", "content": EXTRACTION_SYSTEM},
+        {"role": "user", "content": [
+            {"type": "text", "text": "Extract the itinerary from the attached vendor PDF into the strict JSON schema."},
+            {"type": "file", "file": {"filename": filename, "file_data": "data:application/pdf;base64," + b64}},
+        ]},
+    ]
+    resp = tracer_mod.call_muse_ember_with_trace(
+        messages, response_format={"type": "json_object"}
+    )
+    itinerary = json.loads(resp.choices[0].message.content)
+    blocks = assemble_overpass.assemble(itinerary)
+    invalid = [b["id"] for b in blocks if assemble_overpass.validate_ql(b["overpass_ql"])]
+    if invalid:
+        return JSONResponse(status_code=422, content={"error": "assembler rejected blocks", "blocks": invalid})
+    usage = getattr(resp, "usage", None)
+    pt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    ct = int(getattr(usage, "completion_tokens", 0) or 0)
+    _t, _r, cost = tracer_mod.calculate_cost(pt, ct, 0, pt)
+    payload = {
+        "itinerary": itinerary, "overpass": blocks,
+        "usage": {"prompt_tokens": pt, "completion_tokens": ct},
+        "cost_usd": round(cost, 6), "cache_hit": False,
+        "redactions": {"note": "native PDF path; text redaction skipped"},
+        "offset_days": 0,
+        "pdf_route": decision,
+    }
+    cache.put_cached(key, payload)
+    return payload

@@ -1,0 +1,197 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 1,
+    "kind": "stay",
+    "city": "Warsaw",
+    "nights": 3
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     21.0122,
+     52.2297
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 2,
+    "kind": "stay",
+    "city": "Łódź",
+    "nights": 1,
+    "note": "murals and the Manufaktura shopping center",
+    "fallback": true,
+    "fallback_reason": "probe failed (The read operation timed out); city centroid"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     19.456,
+     51.7592
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 3,
+    "kind": "stay",
+    "city": "Poznań",
+    "nights": 2
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     16.9252,
+     52.4064
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 4,
+    "kind": "stay",
+    "city": "Wrocław",
+    "nights": 3,
+    "note": "hunting the dwarves"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     17.0385,
+     51.1079
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 5,
+    "kind": "stay",
+    "city": "Kraków",
+    "nights": 3
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     19.945,
+     50.0647
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "poi",
+    "name": "Manufaktura",
+    "city": "Łódź",
+    "matched": "manufaktura"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     19.4426173,
+     51.7797363
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 1,
+    "kind": "leg",
+    "mode": "train",
+    "from": "Warsaw",
+    "to": "Łódź"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      21.0122,
+      52.2297
+     ],
+     [
+      19.456,
+      51.7592
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 2,
+    "kind": "leg",
+    "mode": "train (inferred -- trip already uses train)",
+    "from": "Łódź",
+    "to": "Poznań"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      19.456,
+      51.7592
+     ],
+     [
+      16.9252,
+      52.4064
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 3,
+    "kind": "leg",
+    "mode": "train (inferred -- trip already uses train)",
+    "from": "Poznań",
+    "to": "Wrocław"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      16.9252,
+      52.4064
+     ],
+     [
+      17.0385,
+      51.1079
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "seq": 4,
+    "kind": "leg",
+    "mode": "train (inferred -- trip already uses train)",
+    "from": "Wrocław",
+    "to": "Kraków"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      17.0385,
+      51.1079
+     ],
+     [
+      19.945,
+      50.0647
+     ]
+    ]
+   }
+  }
+ ]
+}

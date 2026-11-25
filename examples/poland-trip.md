@@ -61,10 +61,10 @@ out center;
 ```
 
 ```overpass
-// 2 — Łódź: Manufaktura only (generic murals stay in the stay note, never pins)
+// 2 — Manufaktura, country-scoped by name (generic murals stay in the stay note, never pins)
 [out:json][timeout:25];
-area["name"="Łódź"]["admin_level"="8"]->.l;
-nwr(area.l)["shop"="mall"]["name"="Manufaktura"];
+area["ISO3166-1"="PL"][admin_level=2]->.q6;
+nwr(area.q6)["name"="Manufaktura"];
 out center;
 ```
 

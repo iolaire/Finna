@@ -1,0 +1,3 @@
+GREEK ISLES ODYSSEY — 7 nights aboard the Aegean Star, roundtrip Athens.
+Day 1: embark Piraeus, sail 6pm. Day 2: Mykonos 8am–11pm, optional Delos archaeological tour $79. Day 3: Santorini 8am–10pm, cable car to Fira ($8 each way, long lines) or optional Oia sunset excursion $95. Day 4: Rhodes, Palace of the Grand Master, optional Lindos village $69. Day 5: Crete (Heraklion), optional Knossos Palace $59. Day 6: at sea, cooking class $45. Day 7: Hydra + Poros, tender ports, swim stops. Day 8: disembark Piraeus 7am.
+Fares from $899 interior, $12,99 balcony. Port fees $210 included. Gratuities $16/night charged onboard. Drinks packages from $55/day.

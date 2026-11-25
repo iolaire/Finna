@@ -29,6 +29,7 @@ EXONYM_MAP = {
     "warsaw": "Warszawa", "lodz": "Łódź", "poznan": "Poznań",
     "ponzan": "Poznań", "wroclaw": "Wrocław", "warclaw": "Wrocław",
     "krakow": "Kraków", "cracow": "Kraków",
+    "washington": "Washington, D.C.", "washington, d.c.": "Washington, D.C.", "dc": "Washington, D.C.",
 }
 
 
@@ -81,10 +82,18 @@ def _one_filter(exact, regex):
     return "".join(parts)
 
 
-def poi_query(var, city, tags, name=None):
+def _country_area_line(var, country):
+    country = _clean_value(country)
+    if not country:
+        return None
+    return 'area["ISO3166-1"="%s"][admin_level=2]->.%s;' % (country, var)
+
+
+def poi_query(var, city, tags, name=None, country=None):
     area = _area_line(var, city)
     if area is None:
         return None
+    named = bool((name or "").strip())
     exact, regex = _split_filters(tags)
     if not exact and not regex:
         # Named place, no tags: pin the venue itself by name (never its contents).
@@ -104,9 +113,18 @@ def poi_query(var, city, tags, name=None):
     arms = [a for a in arms if a]
     if not arms:
         return None
+    # Name-filtered POI + known country: search country-wide (fixes ambiguous
+    # city areas like San José). Tag-only POIs keep the tighter city scope —
+    # a bare tourism tag across a whole country would flood.
+    scope_line = area
+    has_name_filter = "name" in exact or "name" in regex
+    if has_name_filter and country:
+        cline = _country_area_line(var, country)
+        if cline is not None:
+            scope_line = cline
     lines = [
         "[out:json][timeout:25];",
-        area,
+        scope_line,
         "(",
     ]
     for a in arms:
@@ -131,6 +149,11 @@ def validate_ql(ql):
 def assemble(itinerary):
     blocks = []
     n = 0
+    city_country = {}
+    for stay in itinerary.get("stays", []) or []:
+        c = stay.get("canonical_city") or stay.get("city") or stay.get("input_label")
+        if isinstance(c, str) and stay.get("country"):
+            city_country[_canonical_city(c).lower()] = stay.get("country")
     for stay in itinerary.get("stays", []) or []:
         n += 1
         city = stay.get("canonical_city") or stay.get("city") or stay.get("input_label")
@@ -147,7 +170,8 @@ def assemble(itinerary):
     for poi in itinerary.get("pois", []) or []:
         n += 1
         city = poi.get("city")
-        ql = poi_query("q%d" % n, city, poi.get("tags"), poi.get("name"))
+        country = city_country.get(_canonical_city(city).lower()) if isinstance(city, str) else None
+        ql = poi_query("q%d" % n, city, poi.get("tags"), poi.get("name"), country)
         if ql is None:
             continue
         blocks.append({
