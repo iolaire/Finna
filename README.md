@@ -50,7 +50,8 @@ Finna/
 cd Finna
 uv venv
 source .venv/bin/activate
-uv pip install openai
+uv pip install openai presidio-analyzer presidio-anonymizer spacy
+uv pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl  # one-time, enables --presidio names pass
 # .env already holds your key locally (never commit it):
 # muse-ember-hackathon: <your-key>
 ```
