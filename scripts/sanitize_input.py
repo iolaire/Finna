@@ -134,14 +134,23 @@ def presidio_person_pass(text):
         from presidio_anonymizer import AnonymizerEngine
     except ImportError:
         return text, {"presidio_persons": 0, "presidio_status": "not-installed"}
-    analyzer = AnalyzerEngine()
+    try:
+        from presidio_analyzer.nlp_engine import NlpEngineProvider
+        provider = NlpEngineProvider(nlp_configuration={
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+        })
+        analyzer = AnalyzerEngine(nlp_engine=provider.create_engine())
+    except Exception as e:
+        return text, {"presidio_persons": 0, "presidio_status": "model-missing: " + str(e)[:100]}
     results = analyzer.analyze(text=text, entities=["PERSON"], language="en")
     if not results:
         return text, {"presidio_persons": 0, "presidio_status": "ok"}
+    from presidio_anonymizer.entities import OperatorConfig
     anonymized = AnonymizerEngine().anonymize(
         text=text,
         analyzer_results=results,
-        operators={"PERSON": {"type": "replace", "new_value": "[TRAVELER]"}},
+        operators={"PERSON": OperatorConfig("replace", {"new_value": "[TRAVELER]"})},
     )
     return anonymized.text, {"presidio_persons": len(results), "presidio_status": "ok"}
 
