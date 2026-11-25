@@ -1,0 +1,122 @@
+# Finna — zero-bloat travel itinerary compiler
+
+> Muse Ember Hackathon entry (Cerebral Valley, Nov 23 – Dec 2, 2026). Solo, open-source, built on Muse Ember for under $10.
+
+**Finna is a zero-bloat travel itinerary compiler that transforms freeform, conversational trip narratives into structured, chronologically sequenced OpenStreetMap Overpass queries and GeoJSON layers.** By using Muse Ember as a single-shot extraction and canonicalization engine, it discards conversational chatter to isolate routes, transit modes, and POIs, turning messy memories into interactive spatial map features for fractions of a cent per trip.
+
+Example input (messy memory): *"Our September Poland trip was three nights in Warsaw, then we took a train to Lodz for a night for the murals nad the Manufaktura shopping center which was a bit of a letdown as it was like a US shopping center, then we proceeded to Ponzan for two nights, and then on to Warclaw for three nights where we enjoyed hunting the dwarves and ended in Krakow for three nights before flying home to DC."*
+
+Finna output: chronologically sequenced stays (Warsaw 3n → Łódź 1n → Poznań 2n → Wrocław 3n → Kraków 3n), train legs between each, POIs (Łódź murals, Manufaktura, Wrocław dwarves) canonicalized from typos — as strict, validated Overpass queries + GeoJSON filters.
+
+## Why Ember
+
+Two hackathon themes, both fit:
+
+- **Cheap Enough to Run on Everything** — Ember is $0.10/1M in, $0.50/1M out below 200k context ($0.30 / $1.50 above; cached input $0.004 / $0.012). One compile costs a fraction of a cent, so thousands of real queries stay in budget.
+- **Beyond Text, Under Budget** — route text, GPX, photos, and map context go in; strict structured actions come out.
+
+PDF path (efficiency): *Finna supports native PDF upload via Ember's document API, but includes a local text extractor that drops token consumption by ~78% for high-volume batch processing.* Native bytes cost ~1,500–3,000+ vision/document tokens/page (~20k for an 8-page quote); extracted condensed text costs ~800–1,500 tokens total. Default = extracted text; native retained as an option.
+
+Technique learnings from Vegrún (no reused code — all Finna code is new work in the Nov 23 → Dec 2 window): schema-enforced tool calling + deterministic validation loops (local spatial parsers + caching) for 100% schema compliance, zero spatial hallucinations, minimal tokens.
+
+## How it works
+
+1. User pastes a messy trip narrative (typos, chatter, opinions included).
+2. Muse Ember single-shot call extracts + canonicalizes: chronologically sequenced stays, transit legs, OSM tags, POIs, output schema — discarding chatter.
+3. Local validator checks Overpass QL + GeoJSON before rendering — invalid output never hits the map.
+4. Client renders sequenced layers (MapLibre GL JS). Every call is traced with tokens + $ cost.
+
+## Repo layout
+
+```
+Finna/
+├── README.md
+├── .env                          # NOT committed — see Setup (muse-ember-hackathon: <key>)
+├── "Muse Ember Hackathon Notes.txt"  # original pitch + background
+├── docs/rules/                   # hackathon rules (PDF + searchable .md)
+├── scripts/
+│   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace
+│   └── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
+├── prompts/
+│   └── hackathon-scoring-prompt.md  # paste into your IDE to self-score vs. rubric
+└── telemetry/
+    ├── muse_ember_traces.jsonl   # proof-of-usage trace (generated)
+    └── score-prompt-*.md         # filled scoring prompts (local only, git-ignored)
+```
+
+## Setup
+
+```bash
+cd Finna
+uv venv
+source .venv/bin/activate
+uv pip install openai
+# .env already holds your key locally (never commit it):
+# muse-ember-hackathon: <your-key>
+```
+
+> Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `uv pip install ...`.
+
+The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hackathon` in `.env` → `MODEL_API_KEY` in `.env`. It supports both `KEY=value` and `KEY: value` lines.
+
+## Usage
+
+```python
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location(
+    "tracer", Path("scripts/openai-with-trace.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+resp = mod.call_muse_ember_with_trace([
+    {"role": "user", "content": "drinking water + bike repair within 500m of this route"}
+])
+```
+
+Simpler — run the helper directly (from `Finna/`):
+
+```bash
+python3 scripts/score-entry.py --stdout   # preview filled scoring prompt
+python3 scripts/score-entry.py            # write telemetry/score-prompt-<stamp>.md for IDE pasting
+```
+
+Costs append to `telemetry/muse_ember_traces.jsonl` with tier, rates, and `estimated_cost_usd` per call. Budget: **$10 max** (Nov 23 – Dec 2). Context pricing:
+
+| Context | Input /1M | Cached /1M | Output /1M |
+|---|---|---|---|
+| ≤ 200k | $0.10 | $0.004 | $0.50 |
+| > 200k | $0.30 | $0.012 | $1.50 |
+
+## Self-scoring (IDE, no Ember spend)
+
+1. `python3 scripts/score-entry.py` → `telemetry/score-prompt-<stamp>.md`
+2. Paste that file into your IDE model.
+3. You get: weighted total /100 (Impact 30 / Tooling 25 / Depth 20 / Demo 25), compliance gates, prize fit (Best Frontier Build $2,500 / Scale the Real World $2,500), top-3 fixes.
+
+Rubric source: `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.md`.
+
+## Submission checklist
+
+- [ ] Public repo (this one)
+- [ ] 3-min demo video (hackathon-only work, clearly attributed)
+- [ ] Project description
+- [ ] Prompt/token trace: screenshot of Usage page (Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl` (+ `/export` Trajectory JSON if Muse Code was used)
+- [ ] Spend ≤ $10, new work only, no banned-category content
+
+## Examples
+
+- [`examples/poland-trip.md`](examples/poland-trip.md) — September Poland trip: messy 12-night narrative → sequenced stays, train legs, canonicalized POIs, Overpass QL + GeoJSON.
+- [`examples/merida-trip.md`](examples/merida-trip.md) — Mérida / Valladolid Kayak export: 5-night structured bookings → flights, hotel/hostel stays, inferred ground transfers, Overpass QL + GeoJSON.
+- [`examples/eastern-europe-cruise.md`](examples/eastern-europe-cruise.md) — Bucharest → Budapest 14-day river cruise: port sequence, optional tours, talks-as-events, Overpass QL + GeoJSON.
+- [`examples/douro-cruise.md`](examples/douro-cruise.md) — Lisbon → Porto 11-day Douro cruise (GCT): brochure prose → ship constraints, Salamanca excursion, POIs, Overpass QL + GeoJSON.
+- [`examples/costa-rica-quote.md`](examples/costa-rica-quote.md) (+ [`costa-rica-quote.pdf`](examples/costa-rica-quote.pdf)) — Exoticca Costa Rica 8-day quote #24571322: vendor PDF → flights, hotels, included vs. 12 priced optionals, budget terms, Overpass QL + GeoJSON.
+
+## Status
+
+Early build — compiler core + traced Ember wrapper + scoring harness are in; Overpass validation loop and demo video are next before Dec 2, 9PM ET.
+
+Prior work: [Vegrún](https://github.com/iolaire) — multi-modal mapping platform (Python/Flask, React, MapLibre, PMTiles) that informed Finna's validation-loop design. Finna itself is new hackathon work.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

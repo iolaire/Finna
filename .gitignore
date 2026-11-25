@@ -1,0 +1,22 @@
+# Secrets — never push the API key
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Local helper output (keep traces for submission proof)
+telemetry/score-prompt-*.md
+
+# Compile cache (dev-only, never commit) + generated outputs
+.finna-cache/
+# Generated scratch (never commit; committed snapshots live in demo/)
+out/
