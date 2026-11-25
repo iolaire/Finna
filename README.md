@@ -24,7 +24,7 @@ Technique learnings from Vegrún (no reused code — all Finna code is new work 
 1. User pastes a messy trip narrative (typos, chatter, opinions included).
 2. Muse Ember single-shot call extracts + canonicalizes: chronologically sequenced stays, transit legs, OSM tags, POIs, output schema — discarding chatter.
 3. Local validator checks Overpass QL + GeoJSON before rendering — invalid output never hits the map.
-4. Client renders sequenced layers (MapLibre GL JS). Every call is traced with tokens + $ cost.
+4. One FastAPI service (`localhost:8000`) serves both `POST /compile` and the static MapLibre page — no Flask, no second port, no CORS. Every call is traced with tokens + $ cost.
 
 ## Repo layout
 
@@ -126,4 +126,4 @@ MIT — see [LICENSE](LICENSE).
 
 `scripts/sanitize_input.py` runs before any Ember call: booking codes, e-ticket numbers, emails, and phone numbers are redacted by default (count report, values never logged). Opt-in **Private mode** shifts absolute travel dates by a random ±7–60 days so real dates never reach the model; the offset is reversed on structured date fields in the output. Paste real itineraries without sending real PII.
 
-Names: regex can't catch person names, so `--presidio` adds an optional [Microsoft Presidio](https://microsoft.github.io/presidio/) `PERSON` pass (`pip install presidio-analyzer presidio-anonymizer && python -m spacy download en_core_web_sm`). Deliberately optional, not default: Presidio's spaCy models add ~100MB+ and seconds of latency per compile, while travel-domain entities (record locators, e-tickets) are regex-shaped and better handled by the zero-dependency fast path above.
+Names: regex can't catch person names, so `--presidio` adds an optional [Microsoft Presidio](https://microsoft.github.io/presidio/) `PERSON` pass (`uv pip install presidio-analyzer presidio-anonymizer spacy` + the model wheel in Setup — no `spacy download` needed, which fails without pip in `uv venv`s). Deliberately optional, not default: Presidio's spaCy models add ~100MB+ and seconds of latency per compile, while travel-domain entities (record locators, e-tickets) are regex-shaped and better handled by the zero-dependency fast path above.
