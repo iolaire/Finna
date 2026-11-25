@@ -20,7 +20,7 @@ from pathlib import Path
 DEFAULT_THRESHOLD = 150_000
 TIER_BOUNDARY = 200_000  # must match CONTEXT_TIER_THRESHOLD in openai-with-trace.py
 CHARS_PER_TOKEN = 4  # standard English heuristic
-NATIVE_OVERHEAD_FACTOR = 1.25  # native PDF parse/vision overhead vs raw text
+NATIVE_OVERHEAD_FACTOR = 9.0  # MEASURED 2026-11-25 (n=1): costa-rica-quote 90KB/8pp text 2,628 tok -> native 23,699 tok input. Revisit with more samples.
 NATIVE_OVERHEAD_FLAT = 1024  # fixed PDF-structure overhead, tokens
 
 

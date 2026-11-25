@@ -15,7 +15,7 @@ Two hackathon themes, both fit:
 - **Cheap Enough to Run on Everything** — Ember is $0.10/1M in, $0.50/1M out below 200k context ($0.30 / $1.50 above; cached input $0.004 / $0.012). One compile costs a fraction of a cent, so thousands of real queries stay in budget.
 - **Beyond Text, Under Budget** — route text, GPX, photos, and map context go in; strict structured actions come out.
 
-PDF path (efficiency): *Finna supports native PDF upload via Ember's document API, but includes a local text extractor that drops token consumption by ~78% for high-volume batch processing.* Native bytes cost ~1,500–3,000+ vision/document tokens/page (~20k for an 8-page quote); extracted condensed text costs ~800–1,500 tokens total. Default = extracted text; native retained as an option.
+PDF path (efficiency, MEASURED Nov 25): *Finna supports native PDF upload via Ember's document API, but includes a local text extractor that cuts input tokens by ~89% for high-volume batch processing.* Costa Rica quote (90KB, 8pp): extracted text = 2,628 tokens vs native PDF = 23,699 input tokens (~9x). Router sends native when the estimate fits the 150k budget (demo lead showcases the native document path); batch mode forces extracted text.
 
 Technique learnings from Vegrún (no reused code — all Finna code is new work in the Nov 23 → Dec 2 window): schema-enforced tool calling + deterministic validation loops (local spatial parsers + caching) for 100% schema compliance, zero spatial hallucinations, minimal tokens.
 

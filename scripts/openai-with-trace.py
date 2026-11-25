@@ -124,6 +124,50 @@ def calculate_cost(prompt_tokens, completion_tokens, cached_tokens=0, context_to
     return tier_name, rates, cost
 
 
+def _summarize_messages(messages):
+    """Replace non-text content parts with small descriptors.
+
+    File/image/audio parts (base64 payloads) are NEVER written to the trace:
+    store {filename, bytes, mime} instead. Keeps telemetry lean and private.
+    """
+    import base64
+
+    def _summarize_part(part):
+        if not isinstance(part, dict):
+            return part
+        ptype = part.get("type")
+        if ptype in ("file", "image_url", "input_audio"):
+            payload = part.get("file") or part.get("image_url") or part.get("input_audio") or {}
+            data = payload.get("file_data") or payload.get("url") or payload.get("data") or ""
+            size = 0
+            mime = ""
+            if isinstance(data, str) and "," in data and ";base64" in data.split(",")[0]:
+                header, b64 = data.split(",", 1)
+                mime = header.split(";")[0].split(":")[-1]
+                try:
+                    size = len(base64.b64decode(b64, validate=False))
+                except Exception:
+                    size = len(b64)
+            elif isinstance(data, str):
+                size = len(data)
+            return {
+                "type": ptype,
+                "filename": payload.get("filename"),
+                "mime": mime or None,
+                "bytes": size,
+                "omitted": True,
+            }
+        return part
+
+    out = []
+    for m in messages:
+        if isinstance(m, dict) and isinstance(m.get("content"), list):
+            m = dict(m)
+            m["content"] = [_summarize_part(pt) for pt in m["content"]]
+        out.append(m)
+    return out
+
+
 def call_muse_ember_with_trace(messages, tools=None, tool_choice=None):
     payload = {
         "model": "muse-ember-1.0",
@@ -157,7 +201,7 @@ def call_muse_ember_with_trace(messages, tools=None, tool_choice=None):
         "timestamp": time.time(),
         "call_id": response.id,
         "model": response.model,
-        "input_messages": messages,
+        "input_messages": _summarize_messages(messages),
         "output_message": response.choices[0].message.to_dict(),
         "usage": {
             "prompt_tokens": prompt_tokens,
