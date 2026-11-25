@@ -35,10 +35,9 @@ Our September Poland trip was three nights in Warsaw, then we took a train to Lo
     { "seq": 5, "from": "Kraków", "to": "Washington, DC", "mode": "flight" }
   ],
   "pois": [
-    { "name": "Łódź murals / Urban Forms", "city": "Łódź", "tags": { "tourism": "artwork", "artwork_type": "mural" } },
-    { "name": "Manufaktura", "city": "Łódź", "tags": { "shop": "mall", "name": "Manufaktura" }, "note": "sentiment discarded: 'letdown / like a US shopping center'" },
-    { "name": "Wrocław dwarves (krasnale)", "city": "Wrocław", "tags": { "tourism": "artwork", "artwork_type": "statue", "name~": "krasnal" } }
+    { "name": "Manufaktura", "city": "Łódź", "tags": { "shop": "mall", "name": "Manufaktura" }, "note": "sentiment discarded: 'letdown / like a US shopping center'" }
   ],
+  "poi_policy": "ONLY named places become pins. Generic 'murals' stay in the Lodz note; generic 'dwarves' stay in the Wroclaw note. The mall maps to itself — never its stores."
   "discarded_chatter": [
     "which was a bit of a letdown",
     "as it was like a US shopping center"
@@ -62,13 +61,10 @@ out center;
 ```
 
 ```overpass
-// 2 — Łódź: murals + Manufaktura
+// 2 — Łódź: Manufaktura only (generic murals stay in the stay note, never pins)
 [out:json][timeout:25];
 area["name"="Łódź"]["admin_level"="8"]->.l;
-(
-  nwr(area.l)["tourism"="artwork"]["artwork_type"="mural"];
-  nwr(area.l)["shop"="mall"]["name"="Manufaktura"];
-);
+nwr(area.l)["shop"="mall"]["name"="Manufaktura"];
 out center;
 ```
 
@@ -84,12 +80,12 @@ out center;
 ```
 
 ```overpass
-// 4 — Wrocław: dwarves (krasnale statues)
+// 4 — Wrocław stays / attractions (dwarf-hunting stays in the stay note, never pins)
 [out:json][timeout:25];
 area["name"="Wrocław"]["admin_level"="8"]->.w;
 (
-  nwr(area.w)["tourism"="artwork"]["name"~"krasnal",i];
-  nwr(area.w)["tourism"="artwork"]["artwork_type"="statue"];
+  nwr(area.w)["tourism"="attraction"];
+  nwr(area.w)["tourism"="museum"];
 );
 out center;
 ```
@@ -117,7 +113,6 @@ out center;
     { "type": "Feature", "properties": { "seq": 4, "kind": "stay", "city": "Wrocław", "nights": 3 }, "geometry": { "type": "Point", "coordinates": [17.0385, 51.1079] } },
     { "type": "Feature", "properties": { "seq": 5, "kind": "stay", "city": "Kraków", "nights": 3 }, "geometry": { "type": "Point", "coordinates": [19.9450, 50.0647] } },
     { "type": "Feature", "properties": { "kind": "poi", "name": "Manufaktura", "city": "Łódź" }, "geometry": { "type": "Point", "coordinates": [19.4476, 51.7819] } },
-    { "type": "Feature", "properties": { "kind": "poi", "name": "Wrocław dwarves (sample)", "city": "Wrocław" }, "geometry": { "type": "Point", "coordinates": [17.0318, 51.1101] } },
     { "type": "Feature", "properties": { "seq": 1, "kind": "leg", "mode": "train", "from": "Warszawa", "to": "Łódź" }, "geometry": { "type": "LineString", "coordinates": [[21.0122, 52.2297], [19.4560, 51.7592]] } },
     { "type": "Feature", "properties": { "seq": 2, "kind": "leg", "mode": "train", "from": "Łódź", "to": "Poznań" }, "geometry": { "type": "LineString", "coordinates": [[19.4560, 51.7592], [16.9252, 52.4064]] } },
     { "type": "Feature", "properties": { "seq": 3, "kind": "leg", "mode": "train", "from": "Poznań", "to": "Wrocław" }, "geometry": { "type": "LineString", "coordinates": [[16.9252, 52.4064], [17.0385, 51.1079]] } },
@@ -131,6 +126,7 @@ out center;
 - [ ] Stays sum to 12 nights, seq 1–5 chronological.
 - [ ] `Ponzan` → `Poznań`, `Warclaw` → `Wrocław`, `Lodz` → `Łódź`, `Krakow` → `Kraków`.
 - [ ] Transit modes isolated (train ×4 explicit/inferred, flight home ×1); opinions discarded, never emitted as tags.
+- [ ] POI specificity: only named places (Manufaktura) become pins; generic murals/dwarves stay in stay notes; the mall maps to itself, never its stores.
 - [ ] Every Overpass block parses and HTTP 200s; failures degrade to city-centroid fallback with `fallback:true` + reason.
 - [ ] GeoJSON is a valid FeatureCollection (points + legs), no chatter in properties.
 - [ ] Single Ember call, cost logged to `telemetry/muse_ember_traces.jsonl` (target: fractions of a cent).

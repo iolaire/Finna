@@ -98,9 +98,9 @@ Rubric source: `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.
 
 ## Submission checklist
 
-- [ ] Public repo (this one)
+- [x] Public repo (this one)
 - [ ] 3-min demo video (hackathon-only work, clearly attributed)
-- [ ] Project description
+- [x] Project description
 - [ ] Prompt/token trace: screenshot of Usage page (Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl` (+ `/export` Trajectory JSON if Muse Code was used)
 - [ ] Spend ≤ $10, new work only, no banned-category content
 

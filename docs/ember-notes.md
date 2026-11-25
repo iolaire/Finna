@@ -24,7 +24,7 @@
 | Block | Result |
 |---|---|
 | Warszawa attractions | parses (502 capacity, count unconfirmed) |
-| Łódź murals + Manufaktura | 60 els via kumi, 10.6s; 18+ murals incl. named hits |
+| Łódź murals + Manufaktura | 60 els via kumi, 10.6s; mechanics validated BUT product decision: generic murals never become pins (specificity rule) — only named Manufaktura maps |
 | Poznań attractions | 192 els via .de, 53s |
 | Wrocław krasnale/statues | 64 els via .de, 48s |
 | Kraków attractions | 359 els via .de, 41s |

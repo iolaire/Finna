@@ -168,7 +168,7 @@ def _summarize_messages(messages):
     return out
 
 
-def call_muse_ember_with_trace(messages, tools=None, tool_choice=None):
+def call_muse_ember_with_trace(messages, tools=None, tool_choice=None, response_format=None, temperature=0):
     payload = {
         "model": "muse-ember-1.0",
         "messages": messages,
@@ -177,6 +177,10 @@ def call_muse_ember_with_trace(messages, tools=None, tool_choice=None):
         payload["tools"] = tools
     if tool_choice:
         payload["tool_choice"] = tool_choice
+    if response_format:
+        payload["response_format"] = response_format
+    if temperature is not None:
+        payload["temperature"] = temperature
 
     response = client.chat.completions.create(**payload)
 

@@ -58,6 +58,27 @@ def extract_text(pdf_path):
     return "", "none"
 
 
+IMAGE_BYTES_CAP = 1_000_000  # force extracted text above 1MB of embedded images
+IMAGE_RATIO_CAP = 0.5  # ...or when images exceed 50% of file bytes
+
+
+def image_stats(pdf_path):
+    """Total embedded image bytes + page count. Fail-open: (0, 0) on any error."""
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(str(pdf_path))
+        total = 0
+        for pg in reader.pages:
+            try:
+                for im in pg.images:
+                    total += len(im.data)
+            except Exception:
+                continue
+        return total, len(reader.pages)
+    except Exception:
+        return 0, 0
+
+
 def estimate_native_pdf_tokens(pdf_path):
     """Estimate native-PDF input tokens from extracted text + overhead.
 
@@ -77,7 +98,27 @@ def estimate_native_pdf_tokens(pdf_path):
 def choose_pdf_path(pdf_path, threshold=DEFAULT_THRESHOLD):
     """Return routing decision dict. No API calls."""
     pdf_path = Path(pdf_path)
+    img_bytes, page_count = image_stats(pdf_path)
+    file_bytes = pdf_path.stat().st_size if pdf_path.exists() else 0
+    img_ratio = (img_bytes / file_bytes) if file_bytes else 0
+    image_heavy = img_bytes > IMAGE_BYTES_CAP or img_ratio > IMAGE_RATIO_CAP
     native_tokens, text_tokens, method = estimate_native_pdf_tokens(pdf_path)
+    if image_heavy:
+        text, _ = extract_text(pdf_path)
+        if text.strip():
+            return {
+                "route": "extracted_text",
+                "reason": f"image-heavy PDF ({img_bytes:,} image bytes, {img_ratio:.0%} of file) — native vision tokens would dwarf text; extracted text ~{text_tokens:,} tokens. Override with threshold=0 to force native.",
+                "native_tokens_est": native_tokens,
+                "text_tokens_est": text_tokens,
+                "extract_method": method,
+                "image_bytes": img_bytes,
+                "image_ratio": round(img_ratio, 3),
+                "page_count": page_count,
+                "threshold": threshold,
+            }
+        # image-heavy AND no extractable text (scanned): native is the only
+        # option — fall through to native_pdf_forced below.
     if native_tokens <= threshold:
         return {
             "route": "native_pdf",
@@ -85,6 +126,9 @@ def choose_pdf_path(pdf_path, threshold=DEFAULT_THRESHOLD):
             "native_tokens_est": native_tokens,
             "text_tokens_est": text_tokens,
             "extract_method": method,
+            "image_bytes": img_bytes,
+            "image_ratio": round(img_ratio, 3),
+            "page_count": page_count,
             "threshold": threshold,
         }
     # Over budget for native: use extracted text (truncate if still huge)
@@ -96,6 +140,9 @@ def choose_pdf_path(pdf_path, threshold=DEFAULT_THRESHOLD):
             "native_tokens_est": native_tokens,
             "text_tokens_est": 0,
             "extract_method": method,
+            "image_bytes": img_bytes,
+            "image_ratio": round(img_ratio, 3),
+            "page_count": page_count,
             "threshold": threshold,
         }
     if text_tokens > threshold:
