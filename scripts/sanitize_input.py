@@ -121,6 +121,31 @@ def _shift_month_day(mon_name, day, year, delta):
     return out
 
 
+def presidio_person_pass(text):
+    """Optional Microsoft Presidio pass for PERSON names (the one entity class
+    regex cannot cover). Graceful no-op unless presidio + a spaCy model are
+    installed — never a hard dependency:
+
+        pip install presidio-analyzer presidio-anonymizer
+        python -m spacy download en_core_web_sm
+    """
+    try:
+        from presidio_analyzer import AnalyzerEngine
+        from presidio_anonymizer import AnonymizerEngine
+    except ImportError:
+        return text, {"presidio_persons": 0, "presidio_status": "not-installed"}
+    analyzer = AnalyzerEngine()
+    results = analyzer.analyze(text=text, entities=["PERSON"], language="en")
+    if not results:
+        return text, {"presidio_persons": 0, "presidio_status": "ok"}
+    anonymized = AnonymizerEngine().anonymize(
+        text=text,
+        analyzer_results=results,
+        operators={"PERSON": {"type": "replace", "new_value": "[TRAVELER]"}},
+    )
+    return anonymized.text, {"presidio_persons": len(results), "presidio_status": "ok"}
+
+
 def shift_dates(text, offset_days):
     """Shift absolute calendar dates by offset_days. Returns (shifted, offset)."""
     def _sub(m):
@@ -171,10 +196,13 @@ def unshift_dates_in_json(obj, offset_days):
     return obj
 
 
-def sanitize(text, date_offset=False, seed=None):
+def sanitize(text, date_offset=False, seed=None, presidio=False):
     """Full pre-pass. Returns dict with sanitized text, offset, redaction report."""
     rng = random.Random(seed)
     cleaned, report = redact_pii(text)
+    if presidio:
+        cleaned, prep = presidio_person_pass(cleaned)
+        report.update(prep)
     offset = 0
     if date_offset:
         choices = [d for d in range(-60, 61) if abs(d) >= 7]
@@ -191,10 +219,12 @@ def main():
     ap.add_argument("--date-offset", action="store_true",
                     help="Opt-in: shift absolute dates by random ±7..60 days")
     ap.add_argument("--seed", type=int, default=None, help="RNG seed (tests)")
+    ap.add_argument("--presidio", action="store_true",
+                    help="Opt-in: Presidio PERSON-name pass (needs presidio + spacy model)")
     args = ap.parse_args()
 
     raw = args.text if args.text is not None else open(args.file, encoding="utf-8").read()
-    result = sanitize(raw, date_offset=args.date_offset, seed=args.seed)
+    result = sanitize(raw, date_offset=args.date_offset, seed=args.seed, presidio=args.presidio)
     # report goes to stderr so stdout stays pipeable into --text
     print(json.dumps(result["redactions"]) + " offset=%d" % result["offset_days"], file=sys.stderr)
     print(result["sanitized"])
