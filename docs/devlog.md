@@ -2,6 +2,13 @@
 
 Running build journal. Newest entries at the bottom. Updated at each milestone (phase completion, major decision, submission).
 
+## Build environment (Nov 25)
+- Agent coding session: **DeepSeek Harness Web GUI** (local, http://127.0.0.1:64916) — agent name `lead`, model **Muse Spark 1.3 Contributor** (muse-spark-1.3-contributor).
+- Execution: shell + file tools via the session sandbox (workspace-write over the session workspace); Python runs in `Finna/.venv` (uv-managed, Python 3.13.15).
+- Key venv deps: `openai==3.59.0`, `presidio-analyzer==2.2.366`, `presidio-anonymizer==2.2.366`, `spacy==3.8.18`, `en-core-web-sm==3.8.0`, `pypdf==7.1.1`.
+- External services touched: Muse Ember API (`https://api.meta.ai/v1`, model `muse-ember-1.0`), public Overpass instances (`overpass-api.de`, `overpass.kumi.systems`), GitHub (`iolaire/Finna`, SSH).
+- Spend ledger: ~$0.005 / $10 budget (2 traced Ember calls, Nov 25).
+
 ## Nov 25 — Project scaffolding
 - Converted hackathon rules PDF → `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.md` (212 lines).
 - Built `scripts/openai-with-trace.py`: OpenAI-compatible Ember wrapper, tiered pricing (≤/>200k), cached-token parsing, JSONL telemetry, `.env` key loading (`KEY=value` + `KEY: value`).
