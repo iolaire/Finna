@@ -2,6 +2,14 @@
 
 Running build journal. Newest entries FIRST. Updated at each milestone (phase completion, major decision, submission).
 
+## 2026-12-02 (14:36 UTC) — Audio narration input and media size limits
+**iolaire (pairing with Kiro)**
+- `/compile` accepts spoken narrations (MP3, WAV, AIFF/AIFC, M4A, OGG, FLAC, WebM). Ember takes MP3 and WAV, so `scripts/media_prep.py` converts to mono 16 kHz 32 kbps MP3 with pauses over 0.7 s removed and rejects over 10 minutes. ffmpeg is told the container explicitly and restricted to local files.
+- Measured: the 87 s AIFC went 16.7 MB to 316 KB, 1,642 input tokens, one call. Audio tokens track duration, not bitrate (about 1,000 for 87 s at 24k and 32k). One call in testing answered "No audio was provided", so audio retries once.
+- Images are capped at 1280 px on the longest edge (3200x2400 test: 408 KB to 97 KB); small screenshots pass byte-for-byte.
+- Reasoning is about 95% of output tokens. Narration at `medium` cost $0.0018 vs $0.0053 at max with the same legs, so audio defaults to medium. Images stay at max: the unlabeled-pin map found Johannesburg 3/3 at max and 2/3 at medium and high. Added optional `reasoning_effort` to the tracer; the text path is untouched.
+- Tests: `scripts/test_audio.py` (offline conversion, cap and spoof checks; live synthetic `say` narration plus the real file) and resize checks in `test_images.py`. UI: audio preview, privacy warning, route stats in the cost line. Browser check: upload, compile and exports worked with no page errors.
+
 ## 2026-12-02 (01:42 UTC) — GeoNames cities500 tier and data setup docs
 **iolaire (pairing with Kiro)**
 - New offline tier in `geo_lookup`: GeoNames `cities500` (237,572 places, alternate spellings) built into a git-ignored SQLite index (68 MB, 105 MB process RSS vs 794 MB for the first JSON attempt). Official names outrank alternates, then population. With a country code it never pins another country.

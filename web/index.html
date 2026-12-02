@@ -37,8 +37,9 @@
     <div id="spendbar"><div id="spendfill"></div></div>
   </div>
   <textarea id="paste" placeholder="Paste a messy trip narrative… (typos welcome)"></textarea>
-  <div class="row"><input type="file" id="pdf" accept="application/pdf,image/png,image/jpeg,image/webp"> <span style="font-size:12px;color:#666">or upload a vendor PDF or itinerary screenshot (PNG/JPEG/WebP, max 8 MB). You can also paste a screenshot into the box below.</span></div>
-  <div id="imgwrap" style="display:none;margin:4px 0"><img id="imgprev" alt="selected upload preview" style="max-width:100%;max-height:160px;border:1px solid #ddd;border-radius:6px"><div style="font-size:12px;color:#a50">Images are sent to Muse Ember as-is. Text in a screenshot cannot be redacted locally, so crop out names, booking codes and emails first.</div></div>
+  <div class="row"><input type="file" id="pdf" accept="application/pdf,image/png,image/jpeg,image/webp,audio/*,.aifc,.aiff,.aif,.m4a,.mp3,.wav,.ogg,.flac,.webm"> <span style="font-size:12px;color:#666">or upload a vendor PDF, an itinerary screenshot (PNG/JPEG/WebP, max 8 MB) or a spoken trip narration (MP3, WAV, AIFF, M4A, OGG, FLAC, up to 10 min). You can also paste a screenshot into the page.</span></div>
+  <div id="imgwrap" style="display:none;margin:4px 0"><img id="imgprev" alt="selected upload preview" style="max-width:100%;max-height:160px;border:1px solid #ddd;border-radius:6px"><div style="font-size:12px;color:#a50">Images are resized to 1280 px and sent to Muse Ember. Text in a screenshot cannot be redacted locally, so crop out names, booking codes and emails first.</div></div>
+  <div id="audwrap" style="display:none;margin:4px 0"><audio id="audprev" controls style="width:100%"></audio><div style="font-size:12px;color:#a50">Audio is converted to mono 16 kHz MP3 with long pauses removed, then sent to Muse Ember. Speech cannot be redacted locally, so do not narrate names, booking codes or contact details.</div></div>
   <div class="row"><label><input type="checkbox" id="private"> Private mode (shift dates ±7–60d)</label></div>
   <div><button id="go">Compile trip</button></div>
   <div><button id="demo-pl" class="demo">Seeded demo: Poland</button><button id="demo-cr" class="demo">Seeded demo: Costa Rica</button></div>

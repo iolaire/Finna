@@ -126,8 +126,7 @@ def presidio_person_pass(text):
     regex cannot cover). Graceful no-op unless presidio + a spaCy model are
     installed — never a hard dependency:
 
-        pip install presidio-analyzer presidio-anonymizer
-        python -m spacy download en_core_web_sm
+        uv pip install -r requirements.txt   (pins presidio and the en_core_web_sm wheel)
     """
     try:
         from presidio_analyzer import AnalyzerEngine

@@ -134,6 +134,16 @@ function showGeoJSON(fc, meta, refit) {
   refreshSpend();
 }
 
+function kb(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB"; }
+function imageRouteText(r) {
+  var t = r.src_width ? r.src_width + "x" + r.src_height : r.src_mime;
+  if (r.resized) t += " → " + r.out_width + "x" + r.out_height;
+  return t + ", " + kb(r.src_bytes) + (r.out_bytes !== r.src_bytes ? " → " + kb(r.out_bytes) : "");
+}
+function audioRouteText(r) {
+  return r.src_seconds + "s" + (r.out_seconds !== r.src_seconds ? " → " + r.out_seconds + "s" : "") + ", " +
+    kb(r.src_bytes) + " → " + kb(r.out_bytes) + " MP3";
+}
 function compilePayload(formData, label) {
   setBusy(true, "Compiling " + label + "… (one at a time)");
   resetFlow(); setStage("san", "done"); setStage("emb", "active");
@@ -152,7 +162,8 @@ function compilePayload(formData, label) {
       costEl.textContent = "tokens in/out " + (u.prompt_tokens || "?") + "/" + (u.completion_tokens || "?") +
         " · cost $" + b.cost_usd + " · " + b.latency_ms + "ms" +
         (b.pdf_route ? " · pdf: " + b.pdf_route.route : "") +
-        (b.image_route ? " · image: " + b.image_route.mime + ", " + Math.round(b.image_route.bytes / 1024) + " KB" : "") +
+        (b.image_route ? " · image: " + imageRouteText(b.image_route) : "") +
+        (b.audio_route ? " · audio: " + audioRouteText(b.audio_route) : "") +
         (b.redactions ? " · redacted " + JSON.stringify(b.redactions) : "");
       var chat = (b.itinerary.discarded_chatter || []).slice(0, 3).join(" / ");
       if (chat) chatterEl.textContent = "discarded chatter: " + chat;
@@ -223,11 +234,13 @@ goBtn.onclick = function () {
   var fd = new FormData();
   if (pdf) {
     if (pdf.type.indexOf("image/") === 0 && pdf.size > 8000000) { statusEl.textContent = "Image is larger than 8 MB."; return; }
-    fd.append("file", pdf); compilePayload(fd, pdf.type.indexOf("image/") === 0 ? "screenshot" : "PDF");
+    if (pdf.size > 60000000) { statusEl.textContent = "File is larger than 60 MB."; return; }
+    var kind = pdf.type.indexOf("image/") === 0 ? "screenshot" : (pdf.type.indexOf("audio/") === 0 || /\.(aifc?|aif|m4a|mp3|wav|ogg|flac|webm)$/i.test(pdf.name)) ? "narration" : "PDF";
+    fd.append("file", pdf); compilePayload(fd, kind);
   }
   else {
     var t = document.getElementById("paste").value.trim();
-    if (!t) { statusEl.textContent = "Paste text or choose a PDF or screenshot."; return; }
+    if (!t) { statusEl.textContent = "Paste text, or choose a PDF, screenshot or audio narration."; return; }
     fd.append("text", t); compilePayload(fd, "trip");
   }
 };
@@ -248,12 +261,18 @@ document.getElementById("demo-cr").onclick = function () { loadDemo("costa-rica.
 
 // Image upload: preview, and accept screenshots pasted from the clipboard.
 var fileInput = document.getElementById("pdf");
+function isAudioFile(f) { return f && (f.type.indexOf("audio/") === 0 || /\.(aifc?|aif|m4a|mp3|wav|ogg|flac|webm)$/i.test(f.name)); }
 function showPreview() {
   var f = fileInput.files[0], wrap = document.getElementById("imgwrap"), img = document.getElementById("imgprev");
+  var awrap = document.getElementById("audwrap"), aud = document.getElementById("audprev");
   if (f && f.type.indexOf("image/") === 0) {
     if (img.src) URL.revokeObjectURL(img.src);
     img.src = URL.createObjectURL(f); wrap.style.display = "block";
   } else { wrap.style.display = "none"; }
+  if (isAudioFile(f)) {
+    if (aud.src) URL.revokeObjectURL(aud.src);
+    aud.src = URL.createObjectURL(f); awrap.style.display = "block";
+  } else { awrap.style.display = "none"; aud.removeAttribute("src"); }
 }
 fileInput.addEventListener("change", showPreview);
 document.addEventListener("paste", function (e) {

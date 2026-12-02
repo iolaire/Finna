@@ -35,7 +35,7 @@ def main():
     if args.overture:
         import geo_lookup
         lon, lat = (float(x) for x in args.overture.split())
-        print("Overture box:", geo_lookup.ensure_box(lon, lat) or "failed (needs `pip install duckdb`)")
+        print("Overture box:", geo_lookup.ensure_box(lon, lat) or "failed (install dependencies: uv pip install -r requirements.txt)")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -26,6 +27,8 @@ import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("tracer_mod", str(ROOT / "scripts" / "openai-with-trace.py"))  # noqa: E402
 tracer_mod = importlib.util.module_from_spec(_spec)  # noqa: E402
 _spec.loader.exec_module(tracer_mod)  # noqa: E402
+import media_prep  # noqa: E402
+from media_prep import sniff_image, sniff_audio  # noqa: E402,F401
 import pdf_input  # noqa: E402
 import sanitize_input as sanitizer  # noqa: E402
 
@@ -49,6 +52,23 @@ EXTRACTION_SYSTEM = """You extract travel itineraries into strict JSON. Rules:
 """
 
 IMAGE_MAX_BYTES = 8_000_000
+# Reasoning is about 95% of output tokens. Measured: 5 screenshots per set, max $0.0117 | medium $0.0076 | low $0.0052 |
+# minimal $0.0028. The hardest screenshot (map with unlabeled pins) found Johannesburg 3 of 3 at max, 2 of 3 at medium and high,
+# so images default to max. The narration (87 s) came out the same at minimal, low and medium: $0.0053 at max, $0.0018 at medium.
+# Applies to image and audio only; the text path keeps the default so the 100-trip benchmark stays valid.
+def _effort(env, default):
+    v = os.environ.get(env, default).strip().lower()
+    return None if v in ("", "max", "default") else v
+IMAGE_EFFORT = _effort("FINNA_IMAGE_EFFORT", "max")
+AUDIO_EFFORT = _effort("FINNA_AUDIO_EFFORT", "medium")
+AUDIO_PROMPT = (
+    "Extract the itinerary from this spoken trip narration into the strict JSON schema. Audio rules: speech is informal, so drop fillers "
+    "(uh, um, sort of, repeated words) into discarded_chatter and fix misheard or mispronounced place names to the most plausible real "
+    "place given the route. A city where the narrator stayed, ate, toured or attended something is a stay: use the spoken number of "
+    "days or nights as nights, otherwise nights 0. Airports, airlines, layovers and transit cities belong in legs only (a layover is "
+    "a leg stop, not a stay). Hotels and restaurants named aloud go in place or pois. Cabin class, fares and prices go in budget_terms. "
+    "Order everything chronologically as told. Never invent places that were not spoken. Never emit coordinates."
+)
 IMAGE_PROMPT = (
     "Extract the itinerary from the attached image (a trip map, tour card or itinerary screenshot) into the strict JSON schema. "
     "Image rules: use only what is visible. Do not guess durations: if nights are not shown set nights to 0 (a card that says "
@@ -58,15 +78,6 @@ IMAGE_PROMPT = (
     "codes in budget_terms, never in stays or pois. Small italic labels (landmarks, regions) are pois or stay notes, never stays "
     "unless they are towns. Never emit coordinates."
 )
-def sniff_image(raw):
-    """Return the image MIME type from magic bytes, or None. Never trusts the filename or client content-type."""
-    if raw[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if raw[:3] == b"\xff\xd8\xff":
-        return "image/jpeg"
-    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-        return "image/webp"
-    return None
 app = FastAPI(title="Finna compile API", version="0.1.0")
 
 
@@ -255,15 +266,18 @@ async def compile_endpoint(
     if file is not None:
         raw_bytes = await file.read()
         fname = file.filename or "upload.pdf"
-        if len(raw_bytes) > IMAGE_MAX_BYTES * 2:
+        if len(raw_bytes) > media_prep.AUDIO_MAX_INPUT_BYTES:
             return JSONResponse(status_code=413, content={"error": "file too large"})
         img_mime = sniff_image(raw_bytes)
         if img_mime:
             if len(raw_bytes) > IMAGE_MAX_BYTES:
                 return JSONResponse(status_code=413, content={"error": "image larger than %d MB" % (IMAGE_MAX_BYTES // 1_000_000)})
             return await asyncio.to_thread(_compile_image, raw_bytes, fname, img_mime, force)
+        aud_kind = sniff_audio(raw_bytes)
+        if aud_kind and raw_bytes[:5] != b"%PDF-":
+            return await asyncio.to_thread(_compile_audio, raw_bytes, fname, aud_kind, force)
         if raw_bytes[:5] != b"%PDF-":
-            return JSONResponse(status_code=415, content={"error": "unsupported file: upload a PDF, PNG, JPEG or WebP"})
+            return JSONResponse(status_code=415, content={"error": "unsupported file: upload a PDF, PNG, JPEG, WebP, MP3, WAV, AIFF, M4A, OGG, FLAC or WebM audio"})
         tmp = ROOT / ".finna-cache" / ("upload-%d.pdf" % int(time.time() * 1000))
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(raw_bytes)
@@ -340,64 +354,121 @@ def _compile_pdf_native(raw_bytes, filename, force, decision):
     return payload
 
 
-def _compile_image(raw_bytes, filename, mime, force):
-    """Native image path: one Ember vision call. No local text redaction is possible on pixels,
-    so this is reported in `redactions` and the UI warns before upload."""
-    t0 = time.time()
-    key = cache.cache_key_for(
-        json.dumps({"input": "img-sha:%s" % hashlib.sha256(raw_bytes).hexdigest()}, sort_keys=True),
+def _media_key(raw_bytes, tag, effort):
+    return cache.cache_key_for(
+        json.dumps({"input": "%s-sha:%s" % (tag, hashlib.sha256(raw_bytes).hexdigest()), "prep": media_prep.PREP_VERSION,
+                    "effort": effort}, sort_keys=True),
         prompt_version=PROMPT_VERSION, model=MODEL,
     )
-    route = {"route": "image", "mime": mime, "bytes": len(raw_bytes)}
-    if not force:
-        hit = cache.get_cached(key)
-        if isinstance(hit, dict) and "payload" in hit:
-            payload = dict(hit["payload"])
-            payload["cache_hit"] = True
-            payload["latency_ms"] = int((time.time() - t0) * 1000)
-            _log_compile(payload, "image")
-            return payload
-    b64 = base64.b64encode(raw_bytes).decode()
-    messages = [
-        {"role": "system", "content": EXTRACTION_SYSTEM},
-        {"role": "user", "content": [
-            {"type": "text", "text": IMAGE_PROMPT},
-            {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}},
-        ]},
-    ]
+def _media_cache_hit(key, t0, source, force):
+    if force:
+        return None
+    hit = cache.get_cached(key)
+    if isinstance(hit, dict) and "payload" in hit:
+        payload = dict(hit["payload"])
+        payload["cache_hit"] = True
+        payload["latency_ms"] = int((time.time() - t0) * 1000)
+        _log_compile(payload, source)
+        return payload
+    return None
+def _media_extract(messages, validate_retry, effort):
+    """One Ember call; for audio, one retry if the reply is not an itinerary (the model sometimes claims no audio arrived)."""
     t_em = time.time()
-    resp = tracer_mod.call_muse_ember_with_trace(messages, response_format={"type": "json_object"})
-    stages = {"ember_ms": int((time.time() - t_em) * 1000), "native_image": True}
-    try:
-        itinerary = json.loads(resp.choices[0].message.content)
-    except (ValueError, TypeError):
-        return JSONResponse(status_code=422, content={"error": "model did not return JSON", "image_route": route})
+    attempts, resp, itinerary = 0, None, None
+    pt = ct = 0
+    while attempts < (2 if validate_retry else 1):
+        attempts += 1
+        resp = tracer_mod.call_muse_ember_with_trace(messages, response_format={"type": "json_object"},
+                                                     reasoning_effort=effort)
+        usage = getattr(resp, "usage", None)
+        pt += int(getattr(usage, "prompt_tokens", 0) or 0)
+        ct += int(getattr(usage, "completion_tokens", 0) or 0)
+        try:
+            itinerary = json.loads(resp.choices[0].message.content)
+        except (ValueError, TypeError):
+            itinerary = None
+        if isinstance(itinerary, dict) and isinstance(itinerary.get("stays"), list) and (itinerary["stays"] or itinerary.get("legs")):
+            break
+    ms = int((time.time() - t_em) * 1000)
     if not isinstance(itinerary, dict) or not isinstance(itinerary.get("stays"), list):
-        return JSONResponse(status_code=422, content={"error": "no itinerary found in image", "image_route": route})
-    itinerary.setdefault("legs", [])
-    itinerary.setdefault("pois", [])
-    itinerary.setdefault("budget_terms", [])
-    itinerary.setdefault("discarded_chatter", [])
-    itinerary.setdefault("trip", {})
+        return None, pt, ct, ms, attempts
+    return itinerary, pt, ct, ms, attempts
+def _media_finish(itinerary, pt, ct, stages, route_key, route, redaction_note, key, source, t0):
+    for k, v in (("legs", []), ("pois", []), ("budget_terms", []), ("discarded_chatter", []), ("trip", {})):
+        itinerary.setdefault(k, v)
     blocks = assemble_overpass.assemble(itinerary)
     invalid = [b["id"] for b in blocks if assemble_overpass.validate_ql(b["overpass_ql"])]
     if invalid:
         return JSONResponse(status_code=422, content={"error": "assembler rejected blocks", "blocks": invalid})
-    usage = getattr(resp, "usage", None)
-    pt = int(getattr(usage, "prompt_tokens", 0) or 0)
-    ct = int(getattr(usage, "completion_tokens", 0) or 0)
     _t, _r, cost = tracer_mod.calculate_cost(pt, ct, 0, pt)
     payload = {
         "itinerary": itinerary, "overpass": blocks,
         "usage": {"prompt_tokens": pt, "completion_tokens": ct},
         "cost_usd": round(cost, 6), "cache_hit": False,
-        "redactions": {"note": "image path; pixels are sent as-is, no local redaction"},
-        "offset_days": 0, "image_route": route, "stages": stages,
+        "redactions": {"note": redaction_note},
+        "offset_days": 0, route_key: route, "stages": stages,
         "latency_ms": int((time.time() - t0) * 1000),
     }
     cache.put_cached(key, payload)
-    _log_compile(payload, "image")
+    _log_compile(payload, source)
     return payload
+def _compile_image(raw_bytes, filename, mime, force):
+    """Native image path: one Ember vision call on an image downscaled to media_prep.IMAGE_MAX_EDGE.
+    Pixels cannot be redacted locally, so this is reported in `redactions` and the UI warns before upload."""
+    t0 = time.time()
+    key = _media_key(raw_bytes, "img", IMAGE_EFFORT)
+    hit = _media_cache_hit(key, t0, "image", force)
+    if hit:
+        return hit
+    try:
+        send_bytes, send_mime, prep = media_prep.prepare_image(raw_bytes, mime)
+    except media_prep.MediaError as e:
+        return JSONResponse(status_code=e.status, content={"error": e.message})
+    route = dict(prep, route="image", mime=send_mime, bytes=len(send_bytes), reasoning_effort=IMAGE_EFFORT or "max")
+    b64 = base64.b64encode(send_bytes).decode()
+    messages = [
+        {"role": "system", "content": EXTRACTION_SYSTEM},
+        {"role": "user", "content": [
+            {"type": "text", "text": IMAGE_PROMPT},
+            {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (send_mime, b64)}},
+        ]},
+    ]
+    itinerary, pt, ct, ms, _n = _media_extract(messages, False, IMAGE_EFFORT)
+    if itinerary is None:
+        return JSONResponse(status_code=422, content={"error": "no itinerary found in image", "image_route": route})
+    stages = {"ember_ms": ms, "native_image": True}
+    return _media_finish(itinerary, pt, ct, stages, "image_route", route,
+                         "image path; pixels are sent as-is, no local redaction", key, "image", t0)
+def _compile_audio(raw_bytes, filename, kind, force):
+    """Native audio path: shrink locally (mono 16 kHz MP3, pauses removed, <= 10 min), then one Ember call.
+    Speech cannot be redacted locally, so this is reported in `redactions` and the UI warns before upload."""
+    t0 = time.time()
+    key = _media_key(raw_bytes, "aud", AUDIO_EFFORT)
+    hit = _media_cache_hit(key, t0, "audio", force)
+    if hit:
+        return hit
+    t_prep = time.time()
+    try:
+        send_bytes, fmt, prep = media_prep.prepare_audio(raw_bytes, kind)
+    except media_prep.MediaError as e:
+        return JSONResponse(status_code=e.status, content={"error": e.message})
+    prep_ms = int((time.time() - t_prep) * 1000)
+    route = dict(prep, route="audio", format=fmt, bytes=len(send_bytes), reasoning_effort=AUDIO_EFFORT or "max")
+    b64 = base64.b64encode(send_bytes).decode()
+    messages = [
+        {"role": "system", "content": EXTRACTION_SYSTEM},
+        {"role": "user", "content": [
+            {"type": "text", "text": AUDIO_PROMPT},
+            {"type": "input_audio", "input_audio": {"data": b64, "format": fmt}},
+        ]},
+    ]
+    itinerary, pt, ct, ms, attempts = _media_extract(messages, True, AUDIO_EFFORT)
+    route["attempts"] = attempts
+    if itinerary is None or not (itinerary.get("stays") or itinerary.get("legs")):
+        return JSONResponse(status_code=422, content={"error": "no itinerary heard in this audio", "audio_route": route})
+    stages = {"prep_ms": prep_ms, "ember_ms": ms, "native_audio": True}
+    return _media_finish(itinerary, pt, ct, stages, "audio_route", route,
+                         "audio path; speech is sent as-is, no local redaction", key, "audio", t0)
 # Static mounts LAST: "/" would otherwise swallow API routes.
 if DEMO_DIR.exists():
     app.mount("/demo", StaticFiles(directory=str(DEMO_DIR)), name="demo")

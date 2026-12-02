@@ -125,7 +125,9 @@ Finna/
 │   ├── test_geonames.py          # lookup-tier checks
 │   ├── build_geojson.py          # validated FeatureCollections with provenance
 │   ├── build_gpx.py              # GeoJSON -> GPX 1.1 (stays/POIs = waypoints, legs = routes)
+│   ├── media_prep.py             # shrinks images (1280 px) and audio (mono 16 kHz MP3, pauses removed) before Ember
 │   ├── test_images.py            # image submission tests (offline + --live)
+│   ├── test_audio.py             # audio submission tests (offline + --live)
 │   ├── test_gpx.py               # round-trip check: GeoJSON -> GPX -> parse (counts, order, coords)
 │   ├── compile_itinerary.py      # thin CLI client for tests
 │   ├── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
@@ -148,23 +150,32 @@ Finna/
 
 `uvicorn api.main:app --port 8000` → http://localhost:8000: paste a narrative or upload a vendor PDF, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. The spend bar shows this-session and all-time totals against the $10 budget.
 
-### Screenshot input
-Upload or paste (Cmd/Ctrl+V) a PNG, JPEG or WebP of a tour card, route map or itinerary page. The API checks the file's magic bytes, caps images at 8 MB, and makes one Ember vision call with the same strict schema. Stays with no visible duration get `nights: 0`, prices go to `budget_terms`, and Ember returns no coordinates. Pixels cannot be redacted locally, so the UI warns to crop names and booking codes first. Measured on 5 screenshots: $0.0020 to $0.0030 each. Tests: `python scripts/test_images.py` (offline) and `--live`.
+### Screenshot and audio input
+Upload or paste (Cmd/Ctrl+V) a screenshot, or upload a spoken trip narration. Files are identified by their first bytes (never the filename), shrunk locally, then sent to Muse Ember in one call with the same strict schema. Ember still returns no coordinates, prices go to `budget_terms`, and unspoken or unshown durations get `nights: 0`.
+
+| Input | Accepted | Shrunk to | Why it saves tokens |
+|---|---|---|---|
+| Image | PNG, JPEG, WebP, up to 8 MB | longest edge 1280 px (JPEG q85 when resized; small screenshots go byte-for-byte) | vision tokens grow with resolution: a 1,280 px image is about 1,300 to 1,500 |
+| Audio | MP3, WAV, AIFF/AIFC, M4A, OGG, FLAC, WebM, up to 10 min | mono, 16 kHz, 32 kbps MP3, pauses over 0.7 s removed | audio tokens grow with duration (87 s measured at about 1,000 input tokens at both 24 and 32 kbps), so the savings are silence removal and the 10-minute cap; the smaller file mainly shrinks the request body |
+
+Measured: your 87 s AIFC narration went from 16.7 MB to 316 KB (80.9 s after silence removal, 1,642 input tokens including the system prompt, 3,171 output, $0.0018). A 3200x2400 test image shrank from 408 KB to 97 KB at 1280x960. Five screenshots cost $0.0117 in total at default reasoning.
+- **Reasoning is the real token cost.** About 95% of output tokens are reasoning. The same narration cost $0.0053 at default effort and $0.0018 at `medium` with the same legs and stays. Audio therefore defaults to `medium` (`FINNA_AUDIO_EFFORT`). Images default to the full effort (`FINNA_IMAGE_EFFORT=max`) because the hardest screenshot, a map with unlabeled pins, found Johannesburg 3 of 3 times at max and 2 of 3 at medium. Set `FINNA_IMAGE_EFFORT=medium` to save about 35% (`minimal` is about 4x cheaper and missed more). The text path is unchanged so the 100-trip benchmark stays valid.
+- **Audio retry.** If Ember replies that no audio arrived (seen once in testing), the API retries once. `audio_route.attempts` records it.
+- **Privacy.** Pixels and speech cannot be redacted locally. The UI warns before upload, and traces store only a descriptor, never the media.
+- **Needs ffmpeg for audio:** `brew install ffmpeg` (or `apt install ffmpeg`). Without it, only small MP3/WAV files are accepted.
+- **Tests:** `python scripts/test_images.py` and `python scripts/test_audio.py` run offline checks at $0. Add `--live` for real Ember calls (`test_audio.py --live` uses `examples/audio/sin-aus-trip-narration.mp3`; `--audio FILE --expect "a,b,c"` runs your own recording). The synthetic narration uses macOS `say`.
 ## Setup
 ```bash
 cd Finna
 uv venv
 source .venv/bin/activate
-uv pip install -r requirements.txt
-# optional: names redaction pass (--presidio)
-uv pip install presidio-analyzer presidio-anonymizer spacy
-uv pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-# your key goes in .env, never committed (copy .env.example):
-# muse-ember-hackathon: <your-key>
-python scripts/fetch_geo_data.py        # one-time, ~14 MB: GeoNames offline gazetteer (also auto-fetched on first use)
-uvicorn api.main:app --port 8000
+uv pip install -r requirements.txt     # every Python dependency, including Presidio and its spaCy model
+brew install ffmpeg                    # only for audio narration input (apt install ffmpeg on Linux)
+cp .env.example .env                   # then put your key in .env, never committed:  muse-ember-hackathon: <your-key>
+python scripts/fetch_geo_data.py       # one-time, ~14 MB: GeoNames offline gazetteer (also auto-fetched on first use)
+uvicorn api.main:app --port 8000       # http://localhost:8000
 ```
-> Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `uv pip install ...`.
+> Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `UV_CACHE_DIR=/tmp/uv-cache-finna uv pip install -r requirements.txt`.
 The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hackathon` in `.env` → `MODEL_API_KEY` in `.env`. It supports both `KEY=value` and `KEY: value` lines.
 
 ### Files that are not in the repo, and how to get them
@@ -176,9 +187,10 @@ The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hack
 | Overture venue boxes | `.finna-cache/places/` | automatic per trip, or `python scripts/fetch_geo_data.py --overture "-84.1 9.9"` |
 | Overpass probe cache, compile cache | `.finna-cache/` | created by use |
 | Screenshot fixtures | `examples/images/*.png` | add your own PNG/JPEG screenshots (git-ignored, third-party content) |
+| Audio fixture | `examples/audio/` (checked in, 316 KB MP3) | `test_audio.py` also synthesizes one with macOS `say`; pass your own with `--audio FILE` |
 | Benchmark corpus variants | `data/benchmark_corpus/` | `python scripts/make_benchmark_corpus.py` (already committed) |
 
-Run the checks: `python scripts/test_boundary.py`, `python scripts/test_gpx.py`, `python scripts/test_geonames.py`, `python scripts/test_images.py` (add `--live` for the 5 real Ember calls, about $0.012).
+Run the checks: `python scripts/test_boundary.py`, `python scripts/test_gpx.py`, `python scripts/test_geonames.py`, `python scripts/test_images.py` (add `--live` for the 5 real Ember calls, about $0.012), `python scripts/test_audio.py` (add `--live`, under a cent).
 Geographic data sources and licences: [data/README.md](data/README.md).
 ## Usage
 
@@ -280,4 +292,4 @@ MIT — see [LICENSE](LICENSE). Geographic data: airports from OurAirports (publ
 
 `scripts/sanitize_input.py` runs before any Ember call: booking codes, e-ticket numbers, emails, and phone numbers are redacted by default (count report, values never logged). Opt-in **Private mode** shifts absolute travel dates by a random ±7–60 days so real dates never reach the model; the offset is reversed on structured date fields in the output. Paste real itineraries without sending real PII.
 
-Names: regex can't catch person names, so `--presidio` adds an optional [Microsoft Presidio](https://microsoft.github.io/presidio/) `PERSON` pass (`uv pip install presidio-analyzer presidio-anonymizer spacy` + the model wheel in Setup — no `spacy download` needed, which fails without pip in `uv venv`s). Deliberately optional, not default: Presidio's spaCy models add ~100MB+ and seconds of latency per compile, while travel-domain entities (record locators, e-tickets) are regex-shaped and better handled by the zero-dependency fast path above.
+Names: regex can't catch person names, so `--presidio` adds an optional [Microsoft Presidio](https://microsoft.github.io/presidio/) `PERSON` pass (installed by `requirements.txt`, including the pinned `en_core_web_sm` wheel, so no `spacy download` is needed, which fails without pip in `uv venv`s). Deliberately optional, not default: Presidio's spaCy models add ~100MB+ and seconds of latency per compile, while travel-domain entities (record locators, e-tickets) are regex-shaped and better handled by the zero-dependency fast path above.
