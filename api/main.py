@@ -223,7 +223,7 @@ async def probe_endpoint(block: dict):
     if errs:
         return {"id": block.get("id"), "tier": "centroid", "fallback": True,
                 "fallback_reason": "QL parse: " + "; ".join(errs), "elements": 0}
-    hit = validator.places_tier(block)
+    hit = validator.places_tier(block) or validator.stay_local_tier(block)
     if hit is not None:
         return hit
     async with PROBE_SEM:

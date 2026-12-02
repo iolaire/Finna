@@ -1,0 +1,168 @@
+{
+ "input": {
+  "kind": "PDF text (condensed from the vendor PDF)",
+  "text": "Trip Quote #24571322 — Costa Rica in 8 Days - 7 Nights — Tropical Breeze & All Inclusive in Jaco — Price: $3,396 — Category Charm\n02/16/2027: US - San José — flight to San José, transfer to hotel. Overnight San José. Accommodation: Homewood Suites by Hilton Cariari San José. Optional: Early check-in San José.\n02/17/2027: San José - Arenal — Breakfast. Head to Arenal Volcano region. Guided hike of Arenal Volcano (included). Optional Paradise Hot Springs Experience (dinner included). Overnight Arenal. Accommodation: Eco Arenal Hotel.\n02/18/2027: Arenal — Peñas Blancas River inflatable-raft excursion (included, bilingual guide). Optional sloth observation ('Lazy Territory') and guided night walk (Cerro Chato Biological Corridor, La Fortuna, ~800m). Overnight Arenal.\n02/19/2027: Arenal — Free day. Optional hanging bridges / Cloud Forests Excursion. Overnight Arenal.\n02/20/2027: Arenal - Jacó — Leave for Jaco Beach (Central Pacific Coast, surfing/sunsets/nightlife). All-inclusive hotel. Optional horseback riding (Herradura pools/waterfalls) or canopy zip-line (Los Sueños, 15 platforms, 14 cables, 2.5 miles). Overnight Jaco Beach. Accommodation: Best Western Jaco Beach All Inclusive Resort.\n02/21/2027: Jacó — Leisure / water sports. Optional full-day Manuel Antonio National Park excursion (monkeys, sloths, beach swim). Overnight Jaco Beach.\n02/22/2027: Jacó - San José — Transfer to capital. Optional VIP San José City Bus Tour incl. dinner (National Theater, Art Museum, Metropolitan Cathedral, Central Market). Overnight San José. Accommodation: Homewood Suites by Hilton Cariari.\n02/23/2027: San José - US — shared shuttle to airport, flight home.\nFlights: IAD→SJO 02/16 3:00am→8:50am (1 layover, Economy); SJO→IAD 02/23 4:15pm→12:15am+1 (1 technical stop, Economy). Baggage: 2× personal item, 2 cabin bags, no checked bag.\nIncluded: departures from main US airports; intl flights US-SJO-US; 7 nights Charm hotels; 7 breakfasts; all transfers; visits/entrance as indicated; air taxes + fuel; all-inclusive in Jacó; bilingual EN/ES guide; 1 double room; Arenal Volcano hike; Peñas Blancas River Adventure.\nOptional ($/person): Flex Light $99, Optima $149, Total $249; Early check-in $86; Hot Springs $124; Sloth $111; Night Walk $97; Cloud Forests $129; Horseback $138; Canopy $150; Manuel Antonio $121; SJ Bus Tour $125.\nNot included: drinks, tips, unlisted services. Valid until 11/25/2026; pay 60% today, rest in installments. Cancellation coverage only for departures 60+ days out; coverage cost non-refundable.\n(Footers discarded: \"Call us anytime 24/7: 1-888-488-0592\", \"Trip quote number: 24571322 | Creation: 11/25/2026\", \"Visit https://www.exoticca.com\".)"
+ },
+ "body": {
+  "itinerary": {
+   "trip": {
+    "title": "Costa Rica in 8 Days - 7 Nights — Tropical Breeze & All Inclusive in Jaco",
+    "start": "02/16/2027",
+    "end": "02/23/2027",
+    "total_nights": 7
+   },
+   "stays": [
+    {
+     "seq": 1,
+     "input_label": "02/16/2027: US - San José",
+     "canonical_city": "San José",
+     "country": "CR",
+     "nights": 1,
+     "place": "Homewood Suites by Hilton Cariari San José"
+    },
+    {
+     "seq": 2,
+     "input_label": "02/17/2027: San José - Arenal",
+     "canonical_city": "Arenal",
+     "country": "CR",
+     "nights": 3,
+     "place": "Eco Arenal Hotel",
+     "note": "Free day"
+    },
+    {
+     "seq": 3,
+     "input_label": "02/20/2027: Arenal - Jacó",
+     "canonical_city": "Jacó",
+     "country": "CR",
+     "nights": 2,
+     "place": "Best Western Jaco Beach All Inclusive Resort",
+     "note": "Central Pacific Coast, surfing/sunsets/nightlife; Leisure / water sports"
+    },
+    {
+     "seq": 4,
+     "input_label": "02/22/2027: Jacó - San José",
+     "canonical_city": "San José",
+     "country": "CR",
+     "nights": 1,
+     "place": "Homewood Suites by Hilton Cariari"
+    }
+   ],
+   "legs": [
+    {
+     "seq": 1,
+     "from": "US",
+     "to": "San José",
+     "mode": "flight"
+    },
+    {
+     "seq": 2,
+     "from": "San José",
+     "to": "Arenal",
+     "mode": "ground transfer (inferred -- mode not specified)"
+    },
+    {
+     "seq": 3,
+     "from": "Arenal",
+     "to": "Jacó",
+     "mode": "ground transfer (inferred -- mode not specified)"
+    },
+    {
+     "seq": 4,
+     "from": "Jacó",
+     "to": "San José",
+     "mode": "ground transfer (inferred -- mode not specified)"
+    },
+    {
+     "seq": 5,
+     "from": "San José",
+     "to": "US",
+     "mode": "flight"
+    }
+   ],
+   "pois": [
+    {
+     "name": "Arenal Volcano",
+     "city": "Arenal",
+     "tags": {}
+    },
+    {
+     "name": "Peñas Blancas River",
+     "city": "Arenal",
+     "tags": {}
+    }
+   ],
+   "budget_terms": [
+    {
+     "label": "Price",
+     "amount": "$3,396"
+    },
+    {
+     "label": "Flex Light",
+     "amount": "$99"
+    },
+    {
+     "label": "Optima",
+     "amount": "$149"
+    },
+    {
+     "label": "Total",
+     "amount": "$249"
+    },
+    {
+     "label": "Early check-in",
+     "amount": "$86"
+    },
+    {
+     "label": "Hot Springs",
+     "amount": "$124"
+    },
+    {
+     "label": "Sloth",
+     "amount": "$111"
+    },
+    {
+     "label": "Night Walk",
+     "amount": "$97"
+    },
+    {
+     "label": "Cloud Forests",
+     "amount": "$129"
+    },
+    {
+     "label": "Horseback",
+     "amount": "$138"
+    },
+    {
+     "label": "Canopy",
+     "amount": "$150"
+    },
+    {
+     "label": "Manuel Antonio",
+     "amount": "$121"
+    },
+    {
+     "label": "SJ Bus Tour",
+     "amount": "$125"
+    }
+   ],
+   "discarded_chatter": [
+    "Call us anytime 24/7: (555) 000-0000",
+    "Trip quote number: (555) 000-0000 | Creation: 11/25/2026",
+    "Visit https://www.exoticca.com"
+   ]
+  },
+  "usage": {
+   "prompt_tokens": 1228,
+   "completion_tokens": 7515
+  },
+  "cost_usd": 0.00388,
+  "latency_ms": 16126,
+  "cache_hit": false,
+  "redactions": {
+   "confirmations": 0,
+   "etickets": 0,
+   "emails": 0,
+   "phones": 3
+  }
+ }
+}

@@ -214,7 +214,7 @@ In the web UI it is the checkbox **Resolve ambiguous places (1 extra Ember call,
 
 ## Web UI
 
-`.venv/bin/uvicorn api.main:app --port 8000` (or activate the venv first, see Setup) → http://localhost:8000: paste a narrative or upload a vendor PDF, screenshot or audio narration, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. Download the result as GeoJSON or GPX, and tick **Resolve ambiguous places** to turn on the extra disambiguation call. The spend bar shows this-session and all-time totals against the $10 budget.
+`.venv/bin/uvicorn api.main:app --port 8000` (or activate the venv first, see Setup) → http://localhost:8000: paste a narrative or upload a vendor PDF, screenshot or audio narration, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter (or open **View input → output** for a side-by-side popup of the original text, screenshot, audio or PDF next to the structured result), and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. Download the result as GeoJSON or GPX, and tick **Resolve ambiguous places** to turn on the extra disambiguation call. The spend bar shows this-session and all-time totals against the $10 budget.
 
 ### Screenshot and audio input
 Upload or paste (Cmd/Ctrl+V) a screenshot, or upload a spoken trip narration. Files are identified by their first bytes (never the filename), shrunk locally, then sent to Muse Ember in one call with the same strict schema. Ember still returns no coordinates, prices go to `budget_terms`, and unspoken or unshown durations get `nights: 0`.
@@ -240,6 +240,7 @@ brew install ffmpeg                    # only for audio narration input (apt ins
 cp .env.example .env                   # then put your key in .env, never committed:  muse-ember-hackathon: <your-key>
 python scripts/fetch_geo_data.py       # one-time, ~14 MB: GeoNames offline gazetteer (also auto-fetched on first use)
 uvicorn api.main:app --port 8000       # http://localhost:8000
+scripts/serve.sh                       # same, but first stops any Finna server already on :8000 (use after code changes)
 ```
 > `uvicorn: command not found` means the venv is not active. Run `source .venv/bin/activate` first, or call `.venv/bin/uvicorn api.main:app --port 8000` directly.
 > Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `UV_CACHE_DIR=/tmp/uv-cache-finna uv pip install -r requirements.txt`.

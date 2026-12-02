@@ -151,7 +151,11 @@ function compilePayload(formData, label) {
   resetFlow(); setStage("san", "done"); setStage("emb", "active");
   costEl.textContent = ""; chatterEl.textContent = "";
   var priv = document.getElementById("private").checked;
-  fetch("/compile" + (priv ? "?date_offset=true" : ""), { method: "POST", body: formData })
+  var nocache = document.getElementById("nocache").checked;
+  var qs = [];
+  if (priv) qs.push("date_offset=true");
+  if (nocache) qs.push("force=true");
+  fetch("/compile" + (qs.length ? "?" + qs.join("&") : ""), { method: "POST", body: formData })
     .then(function (r) { return r.json().then(function (b) { return { status: r.status, body: b }; }); })
     .then(function (res) {
       if (res.status !== 200) { setBusy(false); setStage("emb", "err"); statusEl.textContent = "Error: " + JSON.stringify(res.body).slice(0, 200); return; }
@@ -170,6 +174,8 @@ function compilePayload(formData, label) {
       var chat = (b.itinerary.discarded_chatter || []).slice(0, 3).join(" / ");
       if (chat) chatterEl.textContent = "discarded chatter: " + chat;
       var it = b.itinerary;
+      lastOutput = { itinerary: it, body: b };
+      document.getElementById("show-io").disabled = false;
       var kept = [];
       kept.push((it.stays || []).length + " stays" + ((it.trip && it.trip.total_nights) ? " (" + it.trip.total_nights + "n)" : ""));
       kept.push((it.legs || []).length + " legs");
@@ -192,7 +198,7 @@ function compilePayload(formData, label) {
       function runDisambiguation() {
         if (!document.getElementById("disambig").checked) return Promise.resolve();
         statusEl.textContent = "Resolving ambiguous places (one extra Ember call, only if any are ambiguous)…";
-        return fetch("/disambiguate", {
+        return fetch("/disambiguate" + (nocache ? "?force=true" : ""), {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ itinerary: b.itinerary })
         }).then(function (r) {
@@ -270,12 +276,12 @@ goBtn.onclick = function () {
     if (pdf.type.indexOf("image/") === 0 && pdf.size > 8000000) { statusEl.textContent = "Image is larger than 8 MB."; return; }
     if (pdf.size > 60000000) { statusEl.textContent = "File is larger than 60 MB."; return; }
     var kind = pdf.type.indexOf("image/") === 0 ? "screenshot" : (pdf.type.indexOf("audio/") === 0 || /\.(aifc?|aif|m4a|mp3|wav|ogg|flac|webm)$/i.test(pdf.name)) ? "narration" : "PDF";
-    fd.append("file", pdf); compilePayload(fd, kind);
+    fd.append("file", pdf); setLastInput({ kind: kind, file: pdf }); compilePayload(fd, kind);
   }
   else {
     var t = document.getElementById("paste").value.trim();
     if (!t) { statusEl.textContent = "Paste text, or choose a PDF, screenshot or audio narration."; return; }
-    fd.append("text", t); compilePayload(fd, "trip");
+    fd.append("text", t); setLastInput({ kind: "text", text: t }); compilePayload(fd, "trip");
   }
 };
 
@@ -288,6 +294,18 @@ function loadDemo(name, title) {
     document.getElementById("kept").textContent = "seeded demo — pre-rendered GeoJSON, no live extraction (compile your own trip above to see the cleanup)";
     document.getElementById("itjson").textContent = "";
     showGeoJSON(fc, "seeded from /demo/" + name);
+    // Recorded input and Ember output for this demo, so the input -> output popup works here too.
+    document.getElementById("show-io").disabled = true;
+    fetch("/demo/" + name.replace(/\.geojson$/, ".io.json")).then(function (r) { return r.ok ? r.json() : null; }).then(function (io) {
+      if (!io) return;
+      setLastInput({ kind: io.input.kind, text: io.input.text });
+      // Put the demo's input in the paste box (clear any chosen file so Compile trip uses the text).
+      document.getElementById("paste").value = io.input.text;
+      fileInput.value = "";
+      showPreview();
+      lastOutput = { itinerary: io.body.itinerary, body: io.body, recorded: true };
+      document.getElementById("show-io").disabled = false;
+    }).catch(function () {});
   }).catch(function (e) { setBusy(false); statusEl.textContent = "Demo load failed: " + e; });
 }
 document.getElementById("demo-pl").onclick = function () { loadDemo("poland.geojson", "September Poland trip"); };
@@ -323,3 +341,91 @@ document.addEventListener("paste", function (e) {
     }
   }
 });
+
+// Input -> output popup: shows what was sent and what Muse Ember returned, side by side.
+var lastInput = null, lastOutput = null, inputUrl = null;
+function setLastInput(inp) {
+  if (inputUrl) { URL.revokeObjectURL(inputUrl); inputUrl = null; }
+  if (inp.file) inputUrl = URL.createObjectURL(inp.file);
+  lastInput = inp;
+  lastOutput = null;
+  document.getElementById("show-io").disabled = true;
+}
+function el(tag, text, cls) {
+  var n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function table(headers, rows) {
+  var t = el("table"), h = el("tr");
+  headers.forEach(function (x) { h.appendChild(el("th", x)); });
+  t.appendChild(h);
+  rows.forEach(function (r) {
+    var tr = el("tr");
+    r.forEach(function (c) { tr.appendChild(el("td", c === undefined || c === null ? "" : c)); });
+    t.appendChild(tr);
+  });
+  return t;
+}
+function renderInput(box) {
+  box.textContent = "";
+  box.appendChild(el("h2", "Input" + (lastInput ? " (" + lastInput.kind + ")" : "")));
+  if (!lastInput) { box.appendChild(el("div", "Compile a trip first.")); return; }
+  var f = lastInput.file;
+  if (!f) { box.appendChild(el("pre", lastInput.text)); return; }
+  var info = f.name + " · " + kb(f.size);
+  box.appendChild(el("div", info, "sum"));
+  if (f.type.indexOf("image/") === 0) {
+    var img = el("img"); img.src = inputUrl; img.alt = "uploaded screenshot"; box.appendChild(img);
+  } else if (f.type.indexOf("video/") === 0) {
+    var v = el("video"); v.src = inputUrl; v.controls = true; v.style.width = "100%"; box.appendChild(v);
+  } else if (isAudioFile(f)) {
+    var a = el("audio"); a.src = inputUrl; a.controls = true; a.style.width = "100%"; box.appendChild(a);
+    var al = el("a", "Open audio in a new tab"); al.href = inputUrl; al.target = "_blank"; al.rel = "noopener";
+    box.appendChild(el("div")).appendChild(al);
+  } else {
+    var pl = el("a", "Open PDF in a new tab"); pl.href = inputUrl; pl.target = "_blank"; pl.rel = "noopener";
+    box.appendChild(el("div")).appendChild(pl);
+    var fr = el("iframe"); fr.src = inputUrl; fr.style.cssText = "width:100%;height:70vh;border:1px solid #ddd;margin-top:8px"; box.appendChild(fr);
+  }
+}
+function renderOutput(box) {
+  box.textContent = "";
+  box.appendChild(el("h2", "Muse Ember output (structured)"));
+  if (!lastOutput) { box.appendChild(el("div", "No result yet.")); return; }
+  var it = lastOutput.itinerary, b = lastOutput.body, trip = it.trip || {};
+  box.appendChild(el("div", (trip.title || "(untitled)") + (trip.total_nights ? " · " + trip.total_nights + " nights" : ""), "sum"));
+  if (lastOutput.recorded) box.appendChild(el("div", "Seeded demo: this is the recorded Muse Ember output for the input on the left.", "sum"));
+  box.appendChild(el("div", (lastOutput.recorded ? "cost when recorded" : (b.cache_hit ? "from cache" : "live call")) + " · $" + b.cost_usd + (lastOutput.recorded ? "" : " · " + b.latency_ms + "ms") + " · tokens in/out " +
+    ((b.usage || {}).prompt_tokens || "?") + "/" + ((b.usage || {}).completion_tokens || "?")));
+  box.appendChild(el("h3", "Stays (" + (it.stays || []).length + ")"));
+  box.appendChild(table(["#", "As written", "Resolved city", "Country", "Nights", "Note"],
+    (it.stays || []).map(function (x) { return [x.seq, x.input_label, x.canonical_city, x.country, x.nights, x.note]; })));
+  box.appendChild(el("h3", "Legs (" + (it.legs || []).length + ")"));
+  box.appendChild(table(["#", "From", "To", "Mode"],
+    (it.legs || []).map(function (x) { return [x.seq, x.from, x.to, x.mode]; })));
+  box.appendChild(el("h3", "Points of interest (" + (it.pois || []).length + ")"));
+  box.appendChild(table(["Name", "City"], (it.pois || []).map(function (x) { return [x.name, x.city]; })));
+  if ((it.budget_terms || []).length) {
+    box.appendChild(el("h3", "Budget terms (" + it.budget_terms.length + ")"));
+    box.appendChild(table(["Label", "Amount"], it.budget_terms.map(function (x) { return [x.label, x.amount]; })));
+  }
+  var ch = it.discarded_chatter || [];
+  box.appendChild(el("h3", "Discarded chatter (" + ch.length + ")"));
+  ch.forEach(function (c) { box.appendChild(el("div", c, "drop")); });
+  var d = el("details"); d.style.marginTop = "14px";
+  d.appendChild(el("summary", "Raw JSON"));
+  d.appendChild(el("pre", JSON.stringify(it, null, 1)));
+  box.appendChild(d);
+}
+var modal = document.getElementById("modal");
+function closeModal() { modal.classList.remove("open"); }
+document.getElementById("show-io").onclick = function () {
+  renderInput(document.getElementById("min"));
+  renderOutput(document.getElementById("mout"));
+  modal.classList.add("open");
+};
+document.getElementById("mclose").onclick = closeModal;
+modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });

@@ -1,0 +1,111 @@
+{
+ "input": {
+  "kind": "text",
+  "text": "Our September Poland trip was three nights in Warsaw, then we took a train to Lodz for a night for the murals nad the Manufaktura shopping center which was a bit of a letdown as it was like a US shopping center, then we proceeded to Ponzan for two nights, and then on to Warclaw for three nights where we enjoyed hunting the dwarves and ended in Krakow for three nights before flying home to DC."
+ },
+ "body": {
+  "itinerary": {
+   "trip": {
+    "title": "September Poland trip",
+    "start": "Warsaw",
+    "end": "Kraków",
+    "total_nights": 12
+   },
+   "stays": [
+    {
+     "seq": 1,
+     "input_label": "Warsaw",
+     "canonical_city": "Warsaw",
+     "country": "PL",
+     "nights": 3
+    },
+    {
+     "seq": 2,
+     "input_label": "Lodz",
+     "canonical_city": "Łódź",
+     "country": "PL",
+     "nights": 1,
+     "note": "murals, shopping center"
+    },
+    {
+     "seq": 3,
+     "input_label": "Ponzan",
+     "canonical_city": "Poznań",
+     "country": "PL",
+     "nights": 2
+    },
+    {
+     "seq": 4,
+     "input_label": "Warclaw",
+     "canonical_city": "Wrocław",
+     "country": "PL",
+     "nights": 3,
+     "note": "hunting the dwarves"
+    },
+    {
+     "seq": 5,
+     "input_label": "Krakow",
+     "canonical_city": "Kraków",
+     "country": "PL",
+     "nights": 3
+    }
+   ],
+   "legs": [
+    {
+     "seq": 1,
+     "from": "Warsaw",
+     "to": "Łódź",
+     "mode": "train"
+    },
+    {
+     "seq": 2,
+     "from": "Łódź",
+     "to": "Poznań",
+     "mode": "train (inferred -- mode not specified)"
+    },
+    {
+     "seq": 3,
+     "from": "Poznań",
+     "to": "Wrocław",
+     "mode": "train (inferred -- mode not specified)"
+    },
+    {
+     "seq": 4,
+     "from": "Wrocław",
+     "to": "Kraków",
+     "mode": "train (inferred -- mode not specified)"
+    },
+    {
+     "seq": 5,
+     "from": "Kraków",
+     "to": "Washington, DC",
+     "mode": "flight"
+    }
+   ],
+   "pois": [
+    {
+     "name": "Manufaktura",
+     "city": "Łódź",
+     "tags": {}
+    }
+   ],
+   "budget_terms": [],
+   "discarded_chatter": [
+    "which was a bit of a letdown as it was like a US shopping center"
+   ]
+  },
+  "usage": {
+   "prompt_tokens": 558,
+   "completion_tokens": 3728
+  },
+  "cost_usd": 0.00192,
+  "latency_ms": 0,
+  "cache_hit": true,
+  "redactions": {
+   "confirmations": 0,
+   "etickets": 0,
+   "emails": 0,
+   "phones": 0
+  }
+ }
+}

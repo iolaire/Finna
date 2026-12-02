@@ -28,6 +28,22 @@
   .demo { background: #e8f5e9; }
   .pick { background: #e6f4ff; border: 1px solid #5a9bd5; }
   label { font-size: 13px; }
+  #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50; align-items: center; justify-content: center; }
+  #modal.open { display: flex; }
+  #mbox { background: #fff; width: min(1280px, 94vw); height: 88vh; border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+  #mhead { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #ddd; font-size: 14px; }
+  #mhead button { margin: 0; }
+  #mbody { flex: 1; display: grid; grid-template-columns: 1fr 2fr; min-height: 0; }
+  .mcol { padding: 14px 16px; overflow: auto; min-height: 0; font-size: 13px; }
+  .mcol + .mcol { border-left: 1px solid #ddd; background: #fafafa; }
+  .mcol h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 0 0 10px; }
+  .mcol h3 { font-size: 13px; margin: 14px 0 4px; }
+  .mcol pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 8px; margin: 0; }
+  .mcol img { max-width: 100%; border: 1px solid #ddd; border-radius: 6px; }
+  .mcol table { border-collapse: collapse; width: 100%; font-size: 12px; background: #fff; }
+  .mcol td, .mcol th { border: 1px solid #e3e3e3; padding: 3px 6px; text-align: left; vertical-align: top; }
+  .mcol .drop { color: #a33; text-decoration: line-through; margin: 2px 0; }
+  .mcol .sum { font-weight: 600; margin-bottom: 6px; }
 </style>
 </head>
 <body>
@@ -43,6 +59,7 @@
   <div id="audwrap" style="display:none;margin:4px 0"><audio id="audprev" controls style="width:100%"></audio><div style="font-size:12px;color:#a50">Audio is converted to mono 16 kHz MP3 with long pauses removed, then sent to Muse Ember. Speech cannot be redacted locally, so do not narrate names, booking codes or contact details.</div></div>
   <div class="row"><label><input type="checkbox" id="private"> Private mode (shift dates ±7–60d)</label></div>
   <div class="row"><label title="Off by default. After the compile, ONE extra small Muse Ember call picks among local candidates for places whose name matches several towns or that have no confident match. Ember sees labels and ids, never coordinates."><input type="checkbox" id="disambig"> Resolve ambiguous places (1 extra Ember call, off by default)</label></div>
+  <div class="row"><label title="Skips the saved result for this input and makes a fresh Muse Ember call. Costs real tokens and shows the live run."><input type="checkbox" id="nocache"> Ignore cache (fresh Ember call, costs tokens)</label></div>
   <div><button id="go">Compile trip</button></div>
   <div><button id="demo-pl" class="demo">Seeded demo: Poland</button><button id="demo-cr" class="demo">Seeded demo: Costa Rica</button></div>
   <div><button id="dl-gj" disabled>Download GeoJSON</button><button id="dl-gpx" disabled>Download GPX</button></div>
@@ -54,6 +71,7 @@
   </div>
   <style>#flow span.done{color:#1a7f37}#flow span.active{color:#9a6700;animation:blink 1s infinite}@keyframes blink{50%{opacity:.35}}#flow span.err{color:#d93025}</style>
   <div id="status"></div>
+  <div><button id="show-io" disabled>View input → output</button></div>
   <div id="cost"></div>
   <div id="chatter" style="font-size:12px;color:#666;margin-top:8px"></div>
   <div id="disambig-out" style="font-size:12px;color:#245;margin-top:8px;white-space:pre-wrap"></div>
@@ -65,6 +83,12 @@
   </details>
 </div>
 <div id="map"></div>
+<div id="modal" role="dialog" aria-modal="true" aria-label="Input and Muse Ember output">
+  <div id="mbox">
+    <div id="mhead"><b>What went in, what Muse Ember returned</b><button id="mclose">Close (Esc)</button></div>
+    <div id="mbody"><div class="mcol" id="min"></div><div class="mcol" id="mout"></div></div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

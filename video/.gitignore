@@ -5,3 +5,7 @@ public/footage/*
 !public/footage/.gitkeep
 work/
 versions/*/*.mp4
+# Raw voice recordings (~185 MB) and per-sentence alternate takes (regenerate with tools/build_*_audio.py)
+audio/recordings/*
+!audio/recordings/.gitkeep
+audio/alternates/

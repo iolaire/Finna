@@ -135,6 +135,24 @@ def places_tier(block):
     }
 
 
+def stay_local_tier(block):
+    """Instant local tier for a stay. The Overpass stay query only counts attractions in a city area and the
+    pin was always the local city point anyway, so a city the offline resolver knows needs no network call
+    (large cities took 30-55 s per probe). Returns tier dict or None when the city is not known locally."""
+    if block.get("kind") != "stay":
+        return None
+    pt, src = _city_centroid_src(block.get("city"), block.get("country"))
+    if not pt:
+        return None
+    return {
+        "id": block.get("id"), "kind": "stay", "city": block.get("city"),
+        "label": block.get("label"), "mirror": "local", "ms": 0, "elements": 0,
+        "tier": "centroid", "fallback": False, "fallback_reason": None,
+        "point": pt, "source": src, "cached": True,
+    }
+def _city_centroid_src(city, country=None):
+    import geo_lookup
+    return geo_lookup.resolve(city, country)
 def _target_name(block):
     label = (block.get("label") or "").lower()
     return label
@@ -194,7 +212,7 @@ def tier_for(block, elements, meta):
 def validate_blocks(blocks, sleep_s=2):
     report = []
     for b in blocks:
-        pt = places_tier(b)
+        pt = places_tier(b) or stay_local_tier(b)
         if pt is not None:
             report.append(pt)
             continue

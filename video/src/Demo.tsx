@@ -19,8 +19,8 @@ import {
 export const segmentFrames = (s: Segment, fps: number) =>
   Math.max(1, Math.round(((s.end - s.start) * fps) / (s.speed ?? 1)));
 
-export const totalFrames = (segs: Segment[], fps: number) =>
-  Math.round((INTRO_SECONDS + OUTRO_SECONDS) * fps) +
+export const totalFrames = (segs: Segment[], fps: number, cards = true) =>
+  (cards ? Math.round((INTRO_SECONDS + OUTRO_SECONDS) * fps) : 0) +
   segs.reduce((n, s) => n + segmentFrames(s, fps), 0);
 
 const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -100,10 +100,13 @@ const SegmentClip: React.FC<{segment: Segment}> = ({segment}) => {
   );
 };
 
-export const Demo: React.FC<{segments: Segment[]}> = ({segments}) => {
+export const Demo: React.FC<{segments: Segment[]; cards?: boolean}> = ({
+  segments,
+  cards = true,
+}) => {
   const {fps} = useVideoConfig();
-  const intro = Math.round(INTRO_SECONDS * fps);
-  const outro = Math.round(OUTRO_SECONDS * fps);
+  const intro = cards ? Math.round(INTRO_SECONDS * fps) : 0;
+  const outro = cards ? Math.round(OUTRO_SECONDS * fps) : 0;
 
   let cursor = intro;
   const clips = segments.map((s) => {
@@ -119,13 +122,17 @@ export const Demo: React.FC<{segments: Segment[]}> = ({segments}) => {
 
   return (
     <AbsoluteFill style={{backgroundColor: 'black'}}>
-      <Sequence durationInFrames={intro} name="intro">
-        <Card title={TITLE} subtitle={TAGLINE} />
-      </Sequence>
+      {cards ? (
+        <Sequence durationInFrames={intro} name="intro">
+          <Card title={TITLE} subtitle={TAGLINE} />
+        </Sequence>
+      ) : null}
       {clips}
-      <Sequence from={cursor} durationInFrames={outro} name="outro">
-        <Card title={TITLE} />
-      </Sequence>
+      {cards ? (
+        <Sequence from={cursor} durationInFrames={outro} name="outro">
+          <Card title={TITLE} />
+        </Sequence>
+      ) : null}
     </AbsoluteFill>
   );
 };
