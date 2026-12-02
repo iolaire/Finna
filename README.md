@@ -8,6 +8,24 @@ Example input (messy memory): *"Our September Poland trip was three nights in Wa
 
 Finna output: chronologically sequenced stays (Warsaw 3n → Łódź 1n → Poznań 2n → Wrocław 3n → Kraków 3n), train legs between each, POIs (Łódź murals, Manufaktura, Wrocław dwarves) canonicalized from typos — as strict, validated Overpass queries + GeoJSON filters.
 
+## Who this is for
+
+Mapping a trip today means entering it stop by stop. The trip itself already exists as text: a chat thread with a travel companion, a forum post, a booking confirmation, or a travel agent's PDF quote. Finna lets people paste that in and get a sequenced, mappable itinerary back, for a fraction of a cent.
+
+- **Travelers and trip planners** paste what they already have instead of re-keying every stop.
+- **Travel agents and group organizers** turn quotes and email threads into a shareable map. The PDF path keeps prices and optional extras out of the map data.
+- **Mapping tools** get a clean, validated itinerary to build on, so they don't need their own natural-language parsing.
+
+The second item is the reason for the batch benchmark. A mapping product or agency can run thousands of these at $0.0032 each.
+
+### Where Vegrún fits (existing product, not part of this entry)
+
+[Vegrún](https://vegrún.com) is my existing travel-mapping platform (not open source). It maps journeys across nine transport modes, including routing on water such as rivers and inland waterways. It predates this hackathon and **no Vegrún code is reused here**. All Finna code was written in the Nov 23 – Dec 2 window.
+
+Finna is designed as a front door for Vegrún. A user pastes a messy river cruise itinerary, for example a cruise line's day-by-day PDF or an email thread. Finna parses out the ports and overnight stops in order, plus the shore excursions as named POIs. Vegrún can then draw clear route maps along the rivers, with the excursions marked at their stops, instead of the user entering each stop by hand. The repo already has river cruise fixtures (`examples/douro-cruise.md`, `examples/eastern-europe-cruise.md`) that show this input.
+
+The handoff format is the GeoJSON/GPX export below. The Vegrún integration is future work and is not part of this submission. Finna's own legs are straight lines between city centroids, and water routing is what Vegrún would add.
+
 ## Why Ember
 
 Two hackathon themes, both fit:
@@ -25,6 +43,26 @@ Technique learnings from Vegrún (no reused code — all Finna code is new work 
 2. Muse Ember single-shot call extracts + canonicalizes: chronologically sequenced stays, transit legs, OSM tags, POIs, output schema — discarding chatter.
 3. Local validator checks Overpass QL + GeoJSON before rendering — invalid output never hits the map.
 4. One FastAPI service (`localhost:8000`) serves both `POST /compile` and the static MapLibre page — no Flask, no second port, no CORS. Every call is traced with tokens + $ cost.
+
+## Exports: GeoJSON and GPX (deterministic, $0, no Ember)
+Exports are the last step of the **renderer**, not the Ember core. Ember never sees or produces a coordinate. Coordinates come from local lookups (curated centroids, OurAirports, city data, Overture boxes) or validated Overpass probes, and they are attached after Ember has returned its itinerary JSON. Keeping coordinates out of Ember removes coordinate hallucination as a failure mode.
+
+Every point carries a **provenance badge** (`exact`, `area`, `centroid`, `fallback`) plus its source, so a downstream tool can tell a confirmed venue from an approximate city pin.
+
+| Format | Produced by | What it contains |
+|---|---|---|
+| **GeoJSON** | `scripts/build_geojson.py`, `POST /geojson` | Stays (Point, with nights, address, note), POIs (Point), legs (LineString, with transport mode). Each feature has `seq` for chronological order and provenance properties. |
+| **GPX 1.1** | `scripts/build_gpx.py`, `POST /gpx` | Stays as `<wpt>` (sym Lodging), POIs as `<wpt>` (sym Flag), each leg as a two-point `<rte>` with the transport mode in `<type>`. Provenance goes in `<desc>`. |
+
+GPX is deliberately conservative about precision. There are **no `<trk>` elements**, because legs are straight lines between city centroids, not recorded or routed paths. The GPX metadata says so. Routing apps can use the waypoints and route endpoints and compute real paths themselves.
+
+```bash
+.venv/bin/python scripts/build_gpx.py demo/poland.geojson poland.gpx
+.venv/bin/python scripts/test_gpx.py   # GeoJSON -> GPX -> parse round trip, $0
+```
+`scripts/test_gpx.py` checks that waypoint and route counts match the GeoJSON features, that coordinates and chronological order survive, that each leg keeps its mode, that no `<trk>` is emitted, and that special characters are XML-escaped. It runs against both committed demos (Poland, Costa Rica).
+
+Both formats download from the web UI (**Download GeoJSON** / **Download GPX** buttons). `POST /gpx` accepts a FeatureCollection and returns `finna-trip.gpx`; the builder also runs from the CLI as shown above.
 
 ### System diagram
 
@@ -73,7 +111,7 @@ Finna/
 ├── .env                          # NOT committed — see Setup (muse-ember-hackathon: <key>)
 ├── "Muse Ember Hackathon Notes.txt"  # original pitch + background
 ├── docs/rules/                   # hackathon rules (PDF + searchable .md)
-├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /spend + static map
+├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /gpx, /spend + static map
 ├── web/                          # static MapLibre UI (paste + PDF upload, stepper, JSON inspector, spend bar)
 ├── scripts/
 │   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace (tokens, $, latency_ms)
@@ -81,8 +119,14 @@ Finna/
 │   ├── compile_cache.py          # content-hash cache (hit = $0, no trace)
 │   ├── assemble_overpass.py      # deterministic QL templates (Ember never writes syntax)
 │   ├── validate_overpass.py      # server-side probes + fallback tiers (exact/area/centroid)
-│   ├── geo_lookup.py             # offline resolution: curated → airports → cities → Overture boxes
+│   ├── geo_lookup.py             # offline resolution: curated → airports → cities → GeoNames cities500 → Overture boxes
+│   ├── geonames_data.py          # GeoNames cities500 download + SQLite index (git-ignored cache)
+│   ├── fetch_geo_data.py         # one command to fetch/build every non-checked-in lookup
+│   ├── test_geonames.py          # lookup-tier checks
 │   ├── build_geojson.py          # validated FeatureCollections with provenance
+│   ├── build_gpx.py              # GeoJSON -> GPX 1.1 (stays/POIs = waypoints, legs = routes)
+│   ├── test_images.py            # image submission tests (offline + --live)
+│   ├── test_gpx.py               # round-trip check: GeoJSON -> GPX -> parse (counts, order, coords)
 │   ├── compile_itinerary.py      # thin CLI client for tests
 │   ├── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
 │   ├── run_batch_benchmark.py    # Scale benchmark (smoke default; --n 100 needs --confirm-full)
@@ -104,22 +148,38 @@ Finna/
 
 `uvicorn api.main:app --port 8000` → http://localhost:8000: paste a narrative or upload a vendor PDF, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. The spend bar shows this-session and all-time totals against the $10 budget.
 
+### Screenshot input
+Upload or paste (Cmd/Ctrl+V) a PNG, JPEG or WebP of a tour card, route map or itinerary page. The API checks the file's magic bytes, caps images at 8 MB, and makes one Ember vision call with the same strict schema. Stays with no visible duration get `nights: 0`, prices go to `budget_terms`, and Ember returns no coordinates. Pixels cannot be redacted locally, so the UI warns to crop names and booking codes first. Measured on 5 screenshots: $0.0020 to $0.0030 each. Tests: `python scripts/test_images.py` (offline) and `--live`.
 ## Setup
-
 ```bash
 cd Finna
 uv venv
 source .venv/bin/activate
-uv pip install openai presidio-analyzer presidio-anonymizer spacy
-uv pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl  # one-time, enables --presidio names pass
-# .env already holds your key locally (never commit it):
+uv pip install -r requirements.txt
+# optional: names redaction pass (--presidio)
+uv pip install presidio-analyzer presidio-anonymizer spacy
+uv pip install https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# your key goes in .env, never committed (copy .env.example):
 # muse-ember-hackathon: <your-key>
+python scripts/fetch_geo_data.py        # one-time, ~14 MB: GeoNames offline gazetteer (also auto-fetched on first use)
+uvicorn api.main:app --port 8000
 ```
-
 > Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `uv pip install ...`.
-
 The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hackathon` in `.env` → `MODEL_API_KEY` in `.env`. It supports both `KEY=value` and `KEY: value` lines.
 
+### Files that are not in the repo, and how to get them
+| What | Where it lands | Command |
+|---|---|---|
+| API key | `.env` | copy `.env.example`, add your key |
+| GeoNames cities500 gazetteer | `.finna-cache/geonames/` | `python scripts/fetch_geo_data.py` |
+| Rebuilt `airports.json` / `cities.json` (already committed) | `data/` | `python scripts/fetch_geo_data.py --all` |
+| Overture venue boxes | `.finna-cache/places/` | automatic per trip, or `python scripts/fetch_geo_data.py --overture "-84.1 9.9"` |
+| Overpass probe cache, compile cache | `.finna-cache/` | created by use |
+| Screenshot fixtures | `examples/images/*.png` | add your own PNG/JPEG screenshots (git-ignored, third-party content) |
+| Benchmark corpus variants | `data/benchmark_corpus/` | `python scripts/make_benchmark_corpus.py` (already committed) |
+
+Run the checks: `python scripts/test_boundary.py`, `python scripts/test_gpx.py`, `python scripts/test_geonames.py`, `python scripts/test_images.py` (add `--live` for the 5 real Ember calls, about $0.012).
+Geographic data sources and licences: [data/README.md](data/README.md).
 ## Usage
 
 ```python
@@ -210,11 +270,11 @@ Probe tiers (live Overpass, midday): Poland 4 area / 1 exact (Manufaktura, count
 
 Early build — compiler core + traced Ember wrapper + scoring harness are in; Overpass validation loop and demo video are next before Dec 2, 9PM ET.
 
-Prior work: [Vegrún](https://github.com/iolaire) — multi-modal mapping platform (Python/Flask, React, MapLibre, PMTiles) that informed Finna's validation-loop design. Finna itself is new hackathon work.
+Prior work: [Vegrún](https://vegrún.com) — multi-modal mapping platform (Python/Flask, React, MapLibre, PMTiles) that informed Finna's validation-loop design. Finna itself is new hackathon work.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Geographic data: airports from OurAirports (public domain); city coordinates include GeoNames data (https://www.geonames.org, CC-BY 4.0); venue lookups use Overture Maps Places (https://overturemaps.org, CDL), extracted on demand and never committed. See [data/README.md](data/README.md).
+MIT — see [LICENSE](LICENSE). Geographic data: airports from OurAirports (public domain); city coordinates and the offline cities500 index use GeoNames data (https://www.geonames.org, CC BY 4.0); venue lookups use Overture Maps Places (https://overturemaps.org, CDL), extracted on demand and never committed; map data © OpenStreetMap contributors (ODbL) via Overpass and the CARTO basemap. Attribution text and rebuild steps: [data/README.md](data/README.md).
 
 ## Privacy (local pre-pass, $0)
 

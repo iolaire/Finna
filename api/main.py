@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Query, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,6 +48,25 @@ EXTRACTION_SYSTEM = """You extract travel itineraries into strict JSON. Rules:
  "discarded_chatter": [str]}
 """
 
+IMAGE_MAX_BYTES = 8_000_000
+IMAGE_PROMPT = (
+    "Extract the itinerary from the attached image (a trip map, tour card or itinerary screenshot) into the strict JSON schema. "
+    "Image rules: use only what is visible. Do not guess durations: if nights are not shown set nights to 0 (a card that says "
+    "'9 days' may set trip.total_nights to 8). Take the visit order from numbering, labels or the route line; if the order is "
+    "ambiguous, list stays in the most plausible order and mark each leg mode with ' (inferred -- <reason>)'. Read transport icons "
+    "(train, plane, boat, bus) as leg modes. Starred or large labels are start/end cities. Put prices, discounts and operator "
+    "codes in budget_terms, never in stays or pois. Small italic labels (landmarks, regions) are pois or stay notes, never stays "
+    "unless they are towns. Never emit coordinates."
+)
+def sniff_image(raw):
+    """Return the image MIME type from magic bytes, or None. Never trusts the filename or client content-type."""
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 app = FastAPI(title="Finna compile API", version="0.1.0")
 
 
@@ -217,6 +236,14 @@ async def geojson(payload: dict):
     return fc
 
 
+@app.post("/gpx")
+async def gpx(fc: dict):
+    """GeoJSON FeatureCollection -> GPX 1.1 (local, $0). Stays/POIs = waypoints, legs = routes."""
+    import build_gpx
+    if fc.get("type") != "FeatureCollection":
+        return JSONResponse({"error": "expected a GeoJSON FeatureCollection"}, status_code=400)
+    return Response(build_gpx.build(fc), media_type="application/gpx+xml",
+                    headers={"Content-Disposition": 'attachment; filename="finna-trip.gpx"'})
 @app.post("/compile")
 async def compile_endpoint(
     text: str = Form(None),
@@ -228,6 +255,15 @@ async def compile_endpoint(
     if file is not None:
         raw_bytes = await file.read()
         fname = file.filename or "upload.pdf"
+        if len(raw_bytes) > IMAGE_MAX_BYTES * 2:
+            return JSONResponse(status_code=413, content={"error": "file too large"})
+        img_mime = sniff_image(raw_bytes)
+        if img_mime:
+            if len(raw_bytes) > IMAGE_MAX_BYTES:
+                return JSONResponse(status_code=413, content={"error": "image larger than %d MB" % (IMAGE_MAX_BYTES // 1_000_000)})
+            return await asyncio.to_thread(_compile_image, raw_bytes, fname, img_mime, force)
+        if raw_bytes[:5] != b"%PDF-":
+            return JSONResponse(status_code=415, content={"error": "unsupported file: upload a PDF, PNG, JPEG or WebP"})
         tmp = ROOT / ".finna-cache" / ("upload-%d.pdf" % int(time.time() * 1000))
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(raw_bytes)
@@ -304,6 +340,64 @@ def _compile_pdf_native(raw_bytes, filename, force, decision):
     return payload
 
 
+def _compile_image(raw_bytes, filename, mime, force):
+    """Native image path: one Ember vision call. No local text redaction is possible on pixels,
+    so this is reported in `redactions` and the UI warns before upload."""
+    t0 = time.time()
+    key = cache.cache_key_for(
+        json.dumps({"input": "img-sha:%s" % hashlib.sha256(raw_bytes).hexdigest()}, sort_keys=True),
+        prompt_version=PROMPT_VERSION, model=MODEL,
+    )
+    route = {"route": "image", "mime": mime, "bytes": len(raw_bytes)}
+    if not force:
+        hit = cache.get_cached(key)
+        if isinstance(hit, dict) and "payload" in hit:
+            payload = dict(hit["payload"])
+            payload["cache_hit"] = True
+            payload["latency_ms"] = int((time.time() - t0) * 1000)
+            _log_compile(payload, "image")
+            return payload
+    b64 = base64.b64encode(raw_bytes).decode()
+    messages = [
+        {"role": "system", "content": EXTRACTION_SYSTEM},
+        {"role": "user", "content": [
+            {"type": "text", "text": IMAGE_PROMPT},
+            {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, b64)}},
+        ]},
+    ]
+    t_em = time.time()
+    resp = tracer_mod.call_muse_ember_with_trace(messages, response_format={"type": "json_object"})
+    stages = {"ember_ms": int((time.time() - t_em) * 1000), "native_image": True}
+    try:
+        itinerary = json.loads(resp.choices[0].message.content)
+    except (ValueError, TypeError):
+        return JSONResponse(status_code=422, content={"error": "model did not return JSON", "image_route": route})
+    if not isinstance(itinerary, dict) or not isinstance(itinerary.get("stays"), list):
+        return JSONResponse(status_code=422, content={"error": "no itinerary found in image", "image_route": route})
+    itinerary.setdefault("legs", [])
+    itinerary.setdefault("pois", [])
+    itinerary.setdefault("budget_terms", [])
+    itinerary.setdefault("discarded_chatter", [])
+    itinerary.setdefault("trip", {})
+    blocks = assemble_overpass.assemble(itinerary)
+    invalid = [b["id"] for b in blocks if assemble_overpass.validate_ql(b["overpass_ql"])]
+    if invalid:
+        return JSONResponse(status_code=422, content={"error": "assembler rejected blocks", "blocks": invalid})
+    usage = getattr(resp, "usage", None)
+    pt = int(getattr(usage, "prompt_tokens", 0) or 0)
+    ct = int(getattr(usage, "completion_tokens", 0) or 0)
+    _t, _r, cost = tracer_mod.calculate_cost(pt, ct, 0, pt)
+    payload = {
+        "itinerary": itinerary, "overpass": blocks,
+        "usage": {"prompt_tokens": pt, "completion_tokens": ct},
+        "cost_usd": round(cost, 6), "cache_hit": False,
+        "redactions": {"note": "image path; pixels are sent as-is, no local redaction"},
+        "offset_days": 0, "image_route": route, "stages": stages,
+        "latency_ms": int((time.time() - t0) * 1000),
+    }
+    cache.put_cached(key, payload)
+    _log_compile(payload, "image")
+    return payload
 # Static mounts LAST: "/" would otherwise swallow API routes.
 if DEMO_DIR.exists():
     app.mount("/demo", StaticFiles(directory=str(DEMO_DIR)), name="demo")

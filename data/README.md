@@ -1,19 +1,44 @@
 # Finna geographic data
+Everything here resolves place names to coordinates locally: no Ember calls, no API keys, no tracking.
+Ember returns names only. These tables turn names into pins.
 
-All files here are generated or curated locally — no API calls, no tracking.
+## What is checked in and what is not
+| Data | Checked in? | Get it / rebuild it | Licence |
+|---|---|---|---|
+| `centroids.json` | yes | hand-curated by the Finna author | MIT (this repo) |
+| `airports.json` (~1.2 MB) | yes | `python scripts/fetch_geo_data.py --all` | OurAirports, public domain |
+| `cities.json` (~5.2 MB) | yes | `python scripts/fetch_geo_data.py --all` | GeoNames-derived, CC BY 4.0 |
+| GeoNames `cities500` index (~14 MB download, ~68 MB index) | **no**, `.finna-cache/geonames/` | `python scripts/fetch_geo_data.py` (also auto-fetched on first use) | GeoNames, CC BY 4.0 |
+| Overture Maps Places boxes (~5 MB each) | **no**, `.finna-cache/places/` | extracted on first use per 1 degree box, or `python scripts/fetch_geo_data.py --overture "LON LAT"` | Overture, CDL |
+| Overpass probe cache | **no**, `.finna-cache/probes/` | created by use | OpenStreetMap, ODbL |
+| `benchmark_corpus/` | yes | `python scripts/make_benchmark_corpus.py` | MIT (original, no real PII) |
+| `examples/images/*.png` | **no** (git-ignored) | your own screenshots, see `examples/images/README.md` | third party, not redistributed |
 
-## Sources & licenses
+Set `FINNA_NO_DOWNLOAD=1` to stop any automatic download (offline use). Missing optional data degrades to "no match", never an error.
 
-- `airports.json` — built from **OurAirports** (`airports.csv`, all airports worldwide). OurAirports data is released into the **public domain**. Filtered to large/medium/small airports with IATA codes (8,799 entries): iata, name, city, country, lat, lon. Rebuild: `scripts/build_geo_data.py` (needs `/tmp/airports.csv` from https://ourairports.com/data/).
-- `cities.json` — built from **joelacus/world-cities** `world_cities_5000.csv` (towns of 5,000+, ~70k entries): name, country, lat, lon. That repo derives from **GeoNames**, licensed **CC-BY 4.0** — attribution: "City data includes information from GeoNames (https://www.geonames.org), licensed under CC-BY 4.0." Rebuild: `scripts/build_geo_data.py` (needs `/tmp/world_cities_5000.csv`).
-- Named venues (restaurants, hotels, theaters…) resolve via **Overture Maps Places** (Microsoft/Meta/Amazon/TomTom, **CDL license** — attribution: "Place data © Overture Maps Foundation (https://overturemaps.org), licensed under CDL."). Slices are extracted **on demand per trip-sized box** (1°×1°, ~5MB) into git-ignored `.finna-cache/places/` on first use, then instant forever — nothing vendored, any country works. Manual pre-warm: `scripts/extract_overture_country.py CR -85.9 8.0 -82.5 11.3`.
-- `centroids.json` — hand-curated by the Finna author (fixture cities + demo hubs). Always wins over the generated DBs; add cities here when logs show misses.
-- `benchmark_corpus/` + `seeds/` — original Finna-authored test narratives (no real PII; two seeds carry clearly-fake 555 numbers to exercise redaction).
+## Sources and required attribution
+- **OurAirports** `airports.csv` (https://ourairports.com/data/, mirrored at https://davidmegginson.github.io/ourairports-data/). Public domain, no attribution required. Filtered to large, medium and small airports with IATA codes.
+- **GeoNames** (https://www.geonames.org). Licensed **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/). The data is provided "as is" without warranty. Used two ways:
+  - `cities.json` is built from `world_cities_5000.csv` in https://github.com/joelacus/world-cities, which derives from GeoNames (towns of 5,000+, about 70k entries).
+  - The offline index is built directly from https://download.geonames.org/export/dump/cities500.zip (places with population over 500 or admin seats, about 237k rows today, with alternate spellings so "Fez", "Fes" and "Fès" all match).
+  - Attribution: *"City data includes information from GeoNames (https://www.geonames.org), licensed under CC BY 4.0."*
+- **Overture Maps Places** (https://overturemaps.org). **CDL** licence (https://cdla.dev/permissive-1-0/). Attribution: *"Place data © Overture Maps Foundation, licensed under CDL."* Slices are extracted per trip-sized box into the git-ignored cache. Nothing is vendored.
+- **OpenStreetMap** via public Overpass servers and the CARTO Positron basemap. Data © OpenStreetMap contributors, **ODbL** (https://www.openstreetmap.org/copyright). Probe results are cached locally and not committed. The committed `demo/*.geojson` pins may include OSM-derived coordinates, so the attribution applies to them.
 
 ## Lookup order (`scripts/geo_lookup.py`)
+1. `centroids.json` curated table (always wins)
+2. IATA airport code
+3. `cities.json` (country-filtered when the country is known, otherwise first match flagged `~CC`)
+4. GeoNames `cities500` index: official names before alternate spellings, then largest population. With a country code it only matches inside that country and never pins another one. Without one, the source carries the country (`geonames~PE`).
+5. Named venues: Overture box, then server-side Overpass probes
+6. City centroid fallback with a visible badge
 
-curated table → IATA airport code → city DB (country-filtered when known, first-match flagged `~CC` otherwise) → live OSM place-node query (last resort, never Ember). Every resolved point carries its source so the map can badge it.
+Every resolved point carries its source, and the map and the GPX export repeat it.
 
-## Sizes
-
-`airports.json` ~1.2MB, `cities.json` ~5.2MB. Both committed — offline-first is the point.
+## Rebuild from scratch
+```bash
+python scripts/fetch_geo_data.py          # GeoNames index only (git-ignored)
+python scripts/fetch_geo_data.py --all    # + regenerate data/airports.json and data/cities.json
+python scripts/test_geonames.py           # checks the lookup tiers
+```
+Downloads go to `.finna-cache/downloads/` (git-ignored). `--all` overwrites the two committed JSON files, so review `git diff --stat data/` before committing.

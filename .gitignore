@@ -20,3 +20,6 @@ telemetry/score-prompt-*.md
 .finna-cache/
 # Generated scratch (never commit; committed snapshots live in demo/)
 out/
+# Third-party itinerary screenshots (operator marketing + Google Maps): local test fixtures only, not redistributed
+examples/images/*.png
+examples/images/*.jpg

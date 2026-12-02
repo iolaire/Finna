@@ -17,6 +17,7 @@ def main():
     src.add_argument("--text", help="Raw itinerary narrative")
     src.add_argument("--file", help="Text file to compile")
     src.add_argument("--pdf", help="PDF file to upload")
+    src.add_argument("--image", help="Itinerary screenshot (PNG/JPEG/WebP) to upload")
     ap.add_argument("--force", action="store_true", help="Bypass content-hash cache")
     ap.add_argument("--date-offset", action="store_true", help="Private mode: shift dates")
     ap.add_argument("--presidio", action="store_true", help="Presidio PERSON pass")
@@ -33,6 +34,12 @@ def main():
     if args.pdf:
         with open(args.pdf, "rb") as f:
             files = {"file": (args.pdf.split("/")[-1], f, "application/pdf")}
+            r = httpx.post(API + "/compile", files=files, params=params, timeout=300.0)
+    elif args.image:
+        import mimetypes
+        with open(args.image, "rb") as f:
+            mime = mimetypes.guess_type(args.image)[0] or "image/png"
+            files = {"file": (args.image.split("/")[-1], f, mime)}
             r = httpx.post(API + "/compile", files=files, params=params, timeout=300.0)
     else:
         text = args.text

@@ -164,7 +164,7 @@ def assemble(itinerary):
             "kind": "stay",
             "city": city,
             "country": stay.get("country"),
-            "label": "%s (%sn)" % (city, stay.get("nights", "?")),
+            "label": ("%s (%sn)" % (city, stay.get("nights"))) if stay.get("nights") else str(city),
             "overpass_ql": ql,
         })
     for poi in itinerary.get("pois", []) or []:

@@ -80,7 +80,27 @@ var LAYER_DEFS = [
   { id: "lyr-leg-flight", filter: function (f) { return f.properties.kind === "leg" && f.properties.mode === "flight"; },
     paint: { "line-color": "#d93025", "line-width": 2, "line-dasharray": [2, 2] }, type: "line" }
 ];
+var lastFc = null;
+function saveBlob(blob, name) {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+document.getElementById("dl-gj").onclick = function () {
+  if (lastFc) saveBlob(new Blob([JSON.stringify(lastFc, null, 1)], { type: "application/geo+json" }), "finna-trip.geojson");
+};
+document.getElementById("dl-gpx").onclick = function () {
+  if (!lastFc) return;
+  fetch("/gpx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lastFc) })
+    .then(function (r) { if (!r.ok) throw new Error("gpx HTTP " + r.status); return r.blob(); })
+    .then(function (b) { saveBlob(b, "finna-trip.gpx"); })
+    .catch(function (e) { costEl.textContent = "GPX export failed: " + e.message; });
+};
 function showGeoJSON(fc, meta, refit) {
+  lastFc = fc;
+  document.getElementById("dl-gj").disabled = !fc.features.length;
+  document.getElementById("dl-gpx").disabled = !fc.features.length;
   if (refit !== false) { clearLayers(); }
   var bounds = new maplibregl.LngLatBounds();
   fc.features.forEach(function (f) {
@@ -132,6 +152,7 @@ function compilePayload(formData, label) {
       costEl.textContent = "tokens in/out " + (u.prompt_tokens || "?") + "/" + (u.completion_tokens || "?") +
         " · cost $" + b.cost_usd + " · " + b.latency_ms + "ms" +
         (b.pdf_route ? " · pdf: " + b.pdf_route.route : "") +
+        (b.image_route ? " · image: " + b.image_route.mime + ", " + Math.round(b.image_route.bytes / 1024) + " KB" : "") +
         (b.redactions ? " · redacted " + JSON.stringify(b.redactions) : "");
       var chat = (b.itinerary.discarded_chatter || []).slice(0, 3).join(" / ");
       if (chat) chatterEl.textContent = "discarded chatter: " + chat;
@@ -200,10 +221,13 @@ function compilePayload(formData, label) {
 goBtn.onclick = function () {
   var pdf = document.getElementById("pdf").files[0];
   var fd = new FormData();
-  if (pdf) { fd.append("file", pdf); compilePayload(fd, "PDF"); }
+  if (pdf) {
+    if (pdf.type.indexOf("image/") === 0 && pdf.size > 8000000) { statusEl.textContent = "Image is larger than 8 MB."; return; }
+    fd.append("file", pdf); compilePayload(fd, pdf.type.indexOf("image/") === 0 ? "screenshot" : "PDF");
+  }
   else {
     var t = document.getElementById("paste").value.trim();
-    if (!t) { statusEl.textContent = "Paste text or choose a PDF."; return; }
+    if (!t) { statusEl.textContent = "Paste text or choose a PDF or screenshot."; return; }
     fd.append("text", t); compilePayload(fd, "trip");
   }
 };
@@ -221,3 +245,28 @@ function loadDemo(name, title) {
 }
 document.getElementById("demo-pl").onclick = function () { loadDemo("poland.geojson", "September Poland trip"); };
 document.getElementById("demo-cr").onclick = function () { loadDemo("costa-rica.geojson", "Costa Rica vendor quote"); };
+
+// Image upload: preview, and accept screenshots pasted from the clipboard.
+var fileInput = document.getElementById("pdf");
+function showPreview() {
+  var f = fileInput.files[0], wrap = document.getElementById("imgwrap"), img = document.getElementById("imgprev");
+  if (f && f.type.indexOf("image/") === 0) {
+    if (img.src) URL.revokeObjectURL(img.src);
+    img.src = URL.createObjectURL(f); wrap.style.display = "block";
+  } else { wrap.style.display = "none"; }
+}
+fileInput.addEventListener("change", showPreview);
+document.addEventListener("paste", function (e) {
+  var items = (e.clipboardData && e.clipboardData.items) || [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].kind === "file" && items[i].type.indexOf("image/") === 0) {
+      var dt = new DataTransfer();
+      dt.items.add(items[i].getAsFile());
+      fileInput.files = dt.files;
+      showPreview();
+      statusEl.textContent = "Screenshot pasted. Press Compile trip.";
+      e.preventDefault();
+      return;
+    }
+  }
+});

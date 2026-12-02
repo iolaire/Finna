@@ -1,10 +1,13 @@
 """Offline place resolution (local-only, $0). Order: curated table first,
-then IATA airports (exact code match), then 70k-town city DB.
+then IATA airports (exact code match), then 70k-town city DB, then the GeoNames
+cities500 index (git-ignored, fetched once; covers towns down to ~500 people).
 Returns (lon, lat, source) so the UI can badge provenance.
 """
 import json
 import unicodedata
 from pathlib import Path
+
+import geonames_data
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -144,7 +147,13 @@ def resolve(name, country=None):
         for c in cands:
             if (c.get("country") or "").upper() == cc:
                 return [c["lon"], c["lat"]], "city-db"
+        # right name, wrong or unknown country in the 5k DB: try the 500-population index for that country
+        gpt, gsrc = geonames_data.lookup(name, cc)
+        if gpt:
+            return gpt, gsrc
     if cands:
         c = cands[0]
         return [c["lon"], c["lat"]], "city-db~" + (c.get("country") or "?")
-    return None, None
+    if country and isinstance(country, str):
+        return None, None  # a country was given and nothing matched in it: never pin another country
+    return geonames_data.lookup(name, None)

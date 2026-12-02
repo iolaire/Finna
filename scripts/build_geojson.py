@@ -26,6 +26,7 @@ def build(compiled, tiers):
     it = compiled.get("itinerary", {})
     by_id = {t.get("id"): t for t in tiers}
     feats, omitted = [], []
+    stay_pts = {}
     city_country = {}
     for stay in it.get("stays", []) or []:
         c = stay.get("canonical_city") or stay.get("city")
@@ -53,6 +54,7 @@ def build(compiled, tiers):
         if t.get("fallback"):
             props["fallback"] = True
             props["fallback_reason"] = t.get("fallback_reason")
+        stay_pts[geo_lookup.canonical(stay.get("canonical_city") or "").lower()] = pt
         feats.append({"type": "Feature", "properties": {k: v for k, v in props.items() if k in ALLOWED_STAY_PROPS},
                       "geometry": {"type": "Point", "coordinates": pt}})
     for i, poi in enumerate(it.get("pois", []) or []):
@@ -84,8 +86,9 @@ def build(compiled, tiers):
         feats.append({"type": "Feature", "properties": {k: v for k, v in props.items() if k in ALLOWED_POI_PROPS},
                       "geometry": {"type": "Point", "coordinates": pt}})
     for leg in it.get("legs", []) or []:
-        a = validator._city_centroid(leg.get("from"))
-        b = validator._city_centroid(leg.get("to"))
+        # curated centroid first, then the pin already resolved for that stay (covers towns outside the curated list)
+        a = validator._city_centroid(leg.get("from")) or stay_pts.get(geo_lookup.canonical(leg.get("from") or "").lower())
+        b = validator._city_centroid(leg.get("to")) or stay_pts.get(geo_lookup.canonical(leg.get("to") or "").lower())
         if not a or not b:
             omitted.append("leg %s->%s (unknown city)" % (leg.get("from"), leg.get("to")))
             continue

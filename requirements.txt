@@ -1,0 +1,11 @@
+# Core (installed in the dev venv: openai 3.59, fastapi 0.165, uvicorn 0.54, httpx 0.28, pypdf 7.1, duckdb 2.0)
+openai>=3.59
+fastapi>=0.165
+uvicorn>=0.54
+python-multipart>=0.0.34
+httpx>=0.28
+pypdf>=7.1
+# Overture venue lookups (optional; without it venues fall back to Overpass or the city pin)
+duckdb>=2.0
+# Optional --presidio PERSON pass (also needs the spaCy model wheel, see README Setup):
+# presidio-analyzer presidio-anonymizer spacy

@@ -37,10 +37,12 @@
     <div id="spendbar"><div id="spendfill"></div></div>
   </div>
   <textarea id="paste" placeholder="Paste a messy trip narrative… (typos welcome)"></textarea>
-  <div class="row"><input type="file" id="pdf" accept="application/pdf"> <span style="font-size:12px;color:#666">or upload a vendor PDF</span></div>
+  <div class="row"><input type="file" id="pdf" accept="application/pdf,image/png,image/jpeg,image/webp"> <span style="font-size:12px;color:#666">or upload a vendor PDF or itinerary screenshot (PNG/JPEG/WebP, max 8 MB). You can also paste a screenshot into the box below.</span></div>
+  <div id="imgwrap" style="display:none;margin:4px 0"><img id="imgprev" alt="selected upload preview" style="max-width:100%;max-height:160px;border:1px solid #ddd;border-radius:6px"><div style="font-size:12px;color:#a50">Images are sent to Muse Ember as-is. Text in a screenshot cannot be redacted locally, so crop out names, booking codes and emails first.</div></div>
   <div class="row"><label><input type="checkbox" id="private"> Private mode (shift dates ±7–60d)</label></div>
   <div><button id="go">Compile trip</button></div>
   <div><button id="demo-pl" class="demo">Seeded demo: Poland</button><button id="demo-cr" class="demo">Seeded demo: Costa Rica</button></div>
+  <div><button id="dl-gj" disabled>Download GeoJSON</button><button id="dl-gpx" disabled>Download GPX</button></div>
   <div id="flow" style="display:flex;gap:8px;margin:8px 0;font-size:12px">
     <span id="st-san" title="local PII redaction + date shift ($0)">○ Sanitize</span>
     <span id="st-emb" title="single Muse Ember extraction call">○ Ember</span>
@@ -51,6 +53,7 @@
   <div id="status"></div>
   <div id="cost"></div>
   <div id="chatter" style="font-size:12px;color:#666;margin-top:8px"></div>
+  <div id="attrib" style="font-size:11px;color:#888;margin-top:10px">Place data: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0), <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a> (CDL), <a href="https://ourairports.com" target="_blank" rel="noopener">OurAirports</a> (public domain), &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL).</div>
   <details id="jsonbox" style="margin-top:8px;font-size:12px" open>
     <summary style="cursor:pointer">Cleaned Ember JSON (what extraction kept vs dropped)</summary>
     <div id="kept" style="margin:6px 0"></div>

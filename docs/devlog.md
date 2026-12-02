@@ -2,6 +2,27 @@
 
 Running build journal. Newest entries FIRST. Updated at each milestone (phase completion, major decision, submission).
 
+## 2026-12-02 (01:42 UTC) — GeoNames cities500 tier and data setup docs
+**iolaire (pairing with Kiro)**
+- New offline tier in `geo_lookup`: GeoNames `cities500` (237,572 places, alternate spellings) built into a git-ignored SQLite index (68 MB, 105 MB process RSS vs 794 MB for the first JSON attempt). Official names outrank alternates, then population. With a country code it never pins another country.
+- `scripts/fetch_geo_data.py` fetches or rebuilds every non-checked-in lookup (`--all` regenerates `cities.json`, which reproduced byte-for-byte; `airports.json` differed by one new upstream airport, so the committed copy was kept). `scripts/test_geonames.py` covers the tiers.
+- Image test results improved: Italy 3 of 4 pins became 4 of 4, Peru 4 to 6, Morocco 6 to 8. Places under ~500 people or not populated places (Dades, Ouirgane, Sahara Camp, Ait Benhaddou, Kruger) still need a web lookup.
+- Docs: `requirements.txt`, README Setup table of non-checked-in files, `data/README.md` rewritten with licences (CC BY 4.0, CDL, ODbL, public domain) and attribution; attribution line added to the UI.
+
+## 2026-12-02 (01:34 UTC) — Screenshot input
+**iolaire (pairing with Kiro)**
+- `/compile` now accepts PNG/JPEG/WebP: magic-byte sniff, 8 MB cap, 415 for other files, one Ember vision call, cache by image hash. Image rules are appended to the user message only, so the benchmarked system prompt and cache keys are unchanged.
+- UI: file picker accepts images, preview thumbnail, clipboard paste, PII warning, image route shown in the cost line.
+- `scripts/test_images.py`: 7 offline checks plus a `--live` run over 5 screenshots (South Africa x2, Peru, Italy, Morocco). All pass. Live cost $0.0117 total, $0.0020 to $0.0030 per image.
+- Fixtures are git-ignored (third-party marketing and Google Maps content).
+- Gap found: towns outside the local gazetteer resolve only through Overpass probes. Legs now reuse the pin resolved for the matching stay.
+
+## 2026-12-02 (01:22 UTC) — GPX export
+**iolaire (pairing with Kiro)**
+- New `scripts/build_gpx.py` serializes the GeoJSON FeatureCollection to GPX 1.1: stays and POIs as waypoints, one route per leg with the transport mode in `<type>`, provenance in descriptions, no `<trk>` because legs are straight centroid lines.
+- `POST /gpx` endpoint and Download GeoJSON / Download GPX buttons in the UI. Ember is untouched ($0, no new calls).
+- `scripts/test_gpx.py` round-trips both demos (counts, order, coordinates, modes, XML escaping). Added `build_gpx` to the renderer set in `test_boundary.py`; boundary still holds.
+- README: new Export and Who this is for sections.
 ## Build environment (Nov 25)
 - Agent coding session: **DeepSeek Harness Web GUI** (local, http://127.0.0.1:64916) — agent name `lead`, model **Muse Spark 1.3 Contributor** (muse-spark-1.3-contributor).
 - Execution: shell + file tools via the session sandbox (workspace-write over the session workspace); Python runs in `Finna/.venv` (uv-managed, Python 3.13.15).
