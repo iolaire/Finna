@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CORE = {"sanitize_input", "openai-with-trace", "compile_cache"}
-RENDERER = {"assemble_overpass", "validate_overpass", "build_geojson", "build_gpx", "geo_lookup", "geonames_data"}
+CORE = {"sanitize_input", "openai-with-trace", "compile_cache", "disambiguate"}
+RENDERER = {"assemble_overpass", "validate_overpass", "build_geojson", "build_gpx", "geo_lookup", "geonames_data", "ambiguity"}
 ORCHESTRATOR = {"api/main"}
 
 

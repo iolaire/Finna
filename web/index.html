@@ -26,6 +26,7 @@
   .fallback { background: #fff3cd; border: 1px solid #e0a800; }
   .inferred { background: #e2e3ff; border: 1px solid #667; }
   .demo { background: #e8f5e9; }
+  .pick { background: #e6f4ff; border: 1px solid #5a9bd5; }
   label { font-size: 13px; }
 </style>
 </head>
@@ -41,6 +42,7 @@
   <div id="imgwrap" style="display:none;margin:4px 0"><img id="imgprev" alt="selected upload preview" style="max-width:100%;max-height:160px;border:1px solid #ddd;border-radius:6px"><div style="font-size:12px;color:#a50">Images are resized to 1280 px and sent to Muse Ember. Text in a screenshot cannot be redacted locally, so crop out names, booking codes and emails first.</div></div>
   <div id="audwrap" style="display:none;margin:4px 0"><audio id="audprev" controls style="width:100%"></audio><div style="font-size:12px;color:#a50">Audio is converted to mono 16 kHz MP3 with long pauses removed, then sent to Muse Ember. Speech cannot be redacted locally, so do not narrate names, booking codes or contact details.</div></div>
   <div class="row"><label><input type="checkbox" id="private"> Private mode (shift dates ±7–60d)</label></div>
+  <div class="row"><label title="Off by default. After the compile, ONE extra small Muse Ember call picks among local candidates for places whose name matches several towns or that have no confident match. Ember sees labels and ids, never coordinates."><input type="checkbox" id="disambig"> Resolve ambiguous places (1 extra Ember call, off by default)</label></div>
   <div><button id="go">Compile trip</button></div>
   <div><button id="demo-pl" class="demo">Seeded demo: Poland</button><button id="demo-cr" class="demo">Seeded demo: Costa Rica</button></div>
   <div><button id="dl-gj" disabled>Download GeoJSON</button><button id="dl-gpx" disabled>Download GPX</button></div>
@@ -54,6 +56,7 @@
   <div id="status"></div>
   <div id="cost"></div>
   <div id="chatter" style="font-size:12px;color:#666;margin-top:8px"></div>
+  <div id="disambig-out" style="font-size:12px;color:#245;margin-top:8px;white-space:pre-wrap"></div>
   <div id="attrib" style="font-size:11px;color:#888;margin-top:10px">Place data: <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0), <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a> (CDL), <a href="https://ourairports.com" target="_blank" rel="noopener">OurAirports</a> (public domain), &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL).</div>
   <details id="jsonbox" style="margin-top:8px;font-size:12px" open>
     <summary style="cursor:pointer">Cleaned Ember JSON (what extraction kept vs dropped)</summary>

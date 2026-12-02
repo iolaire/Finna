@@ -1,0 +1,186 @@
+{
+ "summary": {
+  "cases": 18,
+  "ambiguous": 13,
+  "truth_offered": 12,
+  "first_correct": 1,
+  "nearest_correct": 10,
+  "ember_correct": 12,
+  "ember_none": 1,
+  "calls": 13,
+  "in_tokens": 11829,
+  "out_tokens": 1400,
+  "cost_usd": 0.001883,
+  "cost_per_call_usd": 0.000145
+ },
+ "rows": [
+  {
+   "case": "Portland, Maine",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Portland, Oregon",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Salem, Massachusetts",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Birmingham, Alabama",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": true,
+   "nearest_ok": false,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Alexandria, Virginia",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Springfield, Massachusetts",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Richmond, Virginia",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Columbia, South Carolina",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Greenville, South Carolina",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Santa Cruz, California",
+   "ambiguous": false,
+   "note": "target stay not ambiguous (settled locally)"
+  },
+  {
+   "case": "Victoria, British Columbia",
+   "ambiguous": false,
+   "note": "not ambiguous locally (single candidate or settled)"
+  },
+  {
+   "case": "San Jose, Costa Rica",
+   "ambiguous": true,
+   "candidates": 2,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": false,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Cordoba, Spain",
+   "ambiguous": false,
+   "note": "not ambiguous locally (single candidate or settled)"
+  },
+  {
+   "case": "Cordoba, Argentina",
+   "ambiguous": false,
+   "note": "not ambiguous locally (single candidate or settled)"
+  },
+  {
+   "case": "Valencia, Spain (no country)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Valencia, Venezuela (no country)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": true,
+   "ember_pick": "c1",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Santiago, Chile (no country)",
+   "ambiguous": false,
+   "note": "not ambiguous locally (single candidate or settled)"
+  },
+  {
+   "case": "Santa Cruz, Bolivia (no country)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": false,
+   "first_ok": false,
+   "nearest_ok": false,
+   "ember_pick": null,
+   "ember_ok": false,
+   "invalid": 0
+  }
+ ]
+}

@@ -21,7 +21,9 @@ from fastapi.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import ambiguity  # noqa: E402
 import assemble_overpass  # noqa: E402
+import disambiguate as disambig  # noqa: E402
 import compile_cache as cache  # noqa: E402
 import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("tracer_mod", str(ROOT / "scripts" / "openai-with-trace.py"))  # noqa: E402
@@ -241,12 +243,43 @@ async def probe_batch(request: Request):
 async def geojson(payload: dict):
     import build_geojson as builder
     compiled = {"itinerary": payload.get("compiled_itinerary", {})}
-    fc, omitted = builder.build(compiled, payload.get("tiers", []))
+    fc, omitted = builder.build(compiled, payload.get("tiers", []), payload.get("picks"))
     if omitted:
         fc["omitted"] = omitted
     return fc
 
 
+def _disambiguate(itinerary, force=False):
+    """Opt-in, bounded: at most ONE extra Ember call for the places the local resolver cannot settle.
+    Ember sees ids and labels only. Coordinates stay in `private` and are mapped back locally."""
+    t0 = time.time()
+    items, private = ambiguity.find(itinerary or {})
+    report = {"items": len(items), "offered": items, "choices": {}, "invalid": 0, "cache_hit": False,
+              "cost_usd": 0.0, "usage": None, "calls": 0}
+    if not items:
+        report["latency_ms"] = int((time.time() - t0) * 1000)
+        return {"picks": {}, "report": report}
+    key = cache.cache_key_for(json.dumps(items, sort_keys=True, ensure_ascii=False),
+                              prompt_version=disambig.PROMPT_VERSION, model=MODEL)
+    hit = None if force else cache.get_cached(key)
+    if isinstance(hit, dict) and "payload" in hit:
+        choices, report["invalid"], report["cache_hit"] = hit["payload"]["choices"], hit["payload"]["invalid"], True
+    else:
+        out = disambig.run(items, tracer_mod.call_muse_ember_with_trace)
+        choices, report["invalid"], report["calls"] = out["choices"], out["invalid"], 1
+        usage = getattr(out["response"], "usage", None)
+        pt = int(getattr(usage, "prompt_tokens", 0) or 0)
+        ct = int(getattr(usage, "completion_tokens", 0) or 0)
+        _t, _r, cost = tracer_mod.calculate_cost(pt, ct, 0, pt)
+        report["usage"], report["cost_usd"] = {"prompt_tokens": pt, "completion_tokens": ct}, round(cost, 6)
+        cache.put_cached(key, {"choices": choices, "invalid": out["invalid"]})
+    report["choices"] = choices
+    report["latency_ms"] = int((time.time() - t0) * 1000)
+    return {"picks": ambiguity.picks_from_choices(choices, private), "report": report}
+@app.post("/disambiguate")
+async def disambiguate_endpoint(payload: dict, force: bool = Query(False)):
+    """Body: {"itinerary": <itinerary from /compile>}. Returns {"picks", "report"}; pass `picks` to /geojson."""
+    return await asyncio.to_thread(_disambiguate, payload.get("itinerary"), force)
 @app.post("/gpx")
 async def gpx(fc: dict):
     """GeoJSON FeatureCollection -> GPX 1.1 (local, $0). Stays/POIs = waypoints, legs = routes."""

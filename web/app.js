@@ -55,7 +55,9 @@ function popupHtml(p) {
   if (p.note) h += "<br><i>" + p.note + "</i>";
   if (p.fallback) h += '<br><span class="badge fallback">fallback: ' + p.fallback_reason + "</span>";
   if (p.mode && p.mode.indexOf("inferred") !== -1) h += '<br><span class="badge inferred">inferred</span>';
-  if (p.matched) h += "<br>matched OSM: " + p.matched;
+  var picked = typeof p.source === "string" && p.source.indexOf("ember-pick:") === 0;
+  if (picked) h += '<br><span class="badge pick">chosen by Ember among local candidates</span>';
+  if (p.matched) h += "<br>" + (picked ? "picked: " : "matched OSM: ") + p.matched;
   if (p.source) h += "<br><small>source: " + p.source + "</small>";
   return h;
 }
@@ -183,10 +185,40 @@ function compilePayload(formData, label) {
       var nq = b.overpass.length;
       var t0 = Date.now();
       var tiers = [];
+      var picks = null;
+      var disambigOut = document.getElementById("disambig-out");
+      disambigOut.textContent = "";
+      // Opt-in (checkbox, off by default): one extra Ember call that picks among LOCAL candidates. Coordinates never go to Ember.
+      function runDisambiguation() {
+        if (!document.getElementById("disambig").checked) return Promise.resolve();
+        statusEl.textContent = "Resolving ambiguous places (one extra Ember call, only if any are ambiguous)…";
+        return fetch("/disambiguate", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ itinerary: b.itinerary })
+        }).then(function (r) {
+          if (!r.ok) throw new Error("disambiguate HTTP " + r.status);
+          return r.json();
+        }).then(function (d) {
+          var rep = d.report || {};
+          picks = d.picks || null;
+          if (rep.cost_usd) { sessSpend += rep.cost_usd; document.getElementById("sess").textContent = "$" + sessSpend.toFixed(4); }
+          if (!rep.items) { disambigOut.textContent = "Disambiguation: nothing ambiguous, no extra call, $0"; return; }
+          var lines = ["Disambiguation: " + rep.items + " ambiguous · " + Object.keys(picks || {}).length + " picked · " +
+            (rep.cache_hit ? "cached, $0" : rep.calls + " extra call, $" + rep.cost_usd) + " · " + rep.latency_ms + "ms"];
+          (rep.offered || []).forEach(function (it) {
+            var pk = picks && picks[it.item];
+            lines.push("  " + it.written_as + (it.city ? " (" + it.city + ")" : "") + " → " + (pk ? pk.label : "none, local pin kept") +
+              "  [" + it.candidates.length + " candidates]");
+          });
+          disambigOut.textContent = lines.join("\n");
+        }).catch(function (e) {
+          disambigOut.textContent = "Disambiguation skipped (" + e + "): local pins kept.";
+        });
+      }
       function drawLive(note) {
         return fetch("/geojson", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ compiled_itinerary: b.itinerary, overpass: b.overpass, tiers: tiers }),
+          body: JSON.stringify({ compiled_itinerary: b.itinerary, overpass: b.overpass, tiers: tiers, picks: picks }),
         }).then(function (r) {
           if (!r.ok) throw new Error("geojson HTTP " + r.status);
           return r.json();
@@ -196,7 +228,7 @@ function compilePayload(formData, label) {
         });
       }
       setStage("prb", "active");
-      return drawLive().then(function () {
+      return runDisambiguation().then(function () { setStage("prb", "active"); return drawLive(); }).then(function () {
         statusEl.textContent = "Local pins drawn from offline data — now probing " + nq + " Overpass queries to refine them (cached probes are instant).";
         var chain = Promise.resolve();
         b.overpass.forEach(function (block, i) {

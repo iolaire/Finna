@@ -111,7 +111,7 @@ Finna/
 ├── .env                          # NOT committed — see Setup (muse-ember-hackathon: <key>)
 ├── "Muse Ember Hackathon Notes.txt"  # original pitch + background
 ├── docs/rules/                   # hackathon rules (PDF + searchable .md)
-├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /gpx, /spend + static map
+├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /gpx, /disambiguate, /spend + static map
 ├── web/                          # static MapLibre UI (paste + PDF upload, stepper, JSON inspector, spend bar)
 ├── scripts/
 │   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace (tokens, $, latency_ms)
@@ -124,6 +124,8 @@ Finna/
 │   ├── fetch_geo_data.py         # one command to fetch/build every non-checked-in lookup
 │   ├── test_geonames.py          # lookup-tier checks
 │   ├── build_geojson.py          # validated FeatureCollections with provenance
+│   ├── ambiguity.py              # opt-in: finds ambiguous stays/POIs + local candidates (keeps coordinates)
+│   ├── disambiguate.py           # opt-in: one bounded tool-call pick among candidates (ids only)
 │   ├── build_gpx.py              # GeoJSON -> GPX 1.1 (stays/POIs = waypoints, legs = routes)
 │   ├── media_prep.py             # shrinks images (1280 px) and audio (mono 16 kHz MP3, pauses removed) before Ember
 │   ├── test_images.py            # image submission tests (offline + --live)
@@ -145,6 +147,30 @@ Finna/
     ├── benchmark-last.json       # milestone 100-trip results (smoke writes benchmark-smoke.json)
     └── score-prompt-*.md         # filled scoring prompts (local only, git-ignored)
 ```
+
+## Optional: bounded disambiguation (tool calling, off by default)
+The compile stays single-shot. When the local resolver cannot settle a place alone, `POST /disambiguate` makes **one** extra, small Ember call that picks among candidates the local gazetteer already found. It never produces coordinates, so the "no coordinates from Ember" guarantee holds. Full contract: [docs/ember-core.md](docs/ember-core.md).
+
+| Piece | File |
+|---|---|
+| Finds ambiguous stays (same-name towns, GeoNames with population and US/CA state) and POIs (near-miss Overture venues); keeps every coordinate locally | `scripts/ambiguity.py` |
+| Builds the tool call, validates the reply (offered ids only), refuses to send coordinates | `scripts/disambiguate.py` |
+| `POST /disambiguate` returns `{picks, report}`; pass `picks` to `POST /geojson` | `api/main.py` |
+| Offline checks with a stubbed model: bounded to 1 call and 8 items, no coordinates sent, bad ids dropped, no-picks output identical | `scripts/test_disambiguate.py` |
+| Live measurement | `scripts/measure_disambiguation.py` → `telemetry/disambiguation-last.json` |
+
+Measured (Dec 2, 13 hand-written trips where one stay name is shared by several towns, right answer known, a pick counts as correct within 60 km):
+
+| Method | Correct | Cost |
+|---|---|---|
+| Today's resolver, no step | 1 / 13 | $0 |
+| Nearest-to-the-other-stops heuristic, no model | 10 / 13 | $0 |
+| **Ember tool-call pick** | **12 / 13** | **$0.0019 total, $0.000145 per call** (11,829 in / 1,400 out tokens) |
+
+The one miss was a trip where the right town was not in the candidate list. Ember answered `none` instead of guessing, so that pin kept its normal fallback badge. The pick was correct in every case where the right town was offered. On the 168 compiles in the local cache the extractor filled in `country` for 445 of 446 stays, and 20 stays (4.5%) were still ambiguous, mostly same-country duplicates such as San José and Austin, so the step usually has nothing to do.
+
+Caveats, stated plainly: these cases carry no text clue such as "Portland, ME", which favors the free heuristic, and the heuristic alone already beats today's resolver. The model's added value is on cases the distance rule cannot settle (Birmingham, San José above) and on named POIs, where a live batch of 8 Kyoto, Tokyo, Sintra and Denver items picked sensibly and answered `none` for "Shinjuku" (a district) and "Fushimi Inari" (only a sub-shrine offered). That POI run was one call (2,204 in / 442 out) judged by eye, not scored. Ember accepts `tool_choice: "auto"` only (named and `required` fail with HTTP 400), so the prompt makes the tool the only answer and a reply without a tool call counts as no picks. 
+In the web UI it is the checkbox **Resolve ambiguous places (1 extra Ember call, off by default)**. When checked, the panel lists each decision (`Portland → Portland (ME, US) [5 candidates]`), the extra cost, and whether it came from cache, and picked pins get a "chosen by Ember among local candidates" badge. Example from a live browser run (`docs/ui-disambiguation-check.png`): "two nights in Boston, drove up the coast to Portland, then Bar Harbor". Without the step, Portland resolves to Portland, Tennessee (the largest same-name match the local resolver finds first); with it, one call for $0.000148 picks Portland, Maine.
 
 ## Web UI
 

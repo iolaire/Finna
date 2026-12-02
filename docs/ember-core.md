@@ -13,6 +13,7 @@ can be swapped for pins on any basemap without changing a byte of this core.
 | `compile_cache.py` — content-hash cache (hit = $0, no trace appended) | `build_geojson.py` — JSON + tiers → validated FeatureCollection |
 | Extraction prompt + strict JSON schema (in `api/main.py`, versioned `PROMPT_VERSION`) | `geo_lookup.py` + `data/` — offline resolution (curated → airports → cities → place-node) |
 | Optional Presidio PERSON pass (local, graceful when uninstalled) | `web/` map + Overpass itself |
+| `disambiguate.py` — opt-in tool-call step: picks a candidate id (never coordinates) | `ambiguity.py` — finds ambiguous places, keeps every candidate's coordinates locally |
 
 Dependency direction is one-way: the renderer consumes core JSON; **no core
 module may import a renderer module** (enforced by `scripts/test_boundary.py`).
@@ -27,13 +28,21 @@ module may import a renderer module** (enforced by `scripts/test_boundary.py`).
 
 ## Invariants (non-negotiable)
 
-1. **Single-shot.** One Ember call per compile on the happy path. No loops, no repair calls (cut by default; Phase 0 showed zero parse failures).
+1. **Single-shot.** One Ember call per compile on the happy path. No loops, no repair calls (cut by default; Phase 0 showed zero parse failures). The one exception is the opt-in disambiguation step below: off by default, at most one extra call, never a loop.
 2. **Temperature 0.** Reproducibility beats creativity for extraction; variance measured run-to-run before locking this in.
 3. **Ember never emits coordinates, Overpass syntax, or distances.** Tags and city names only. All geometry is resolved locally (offline DBs → OSM).
 4. **Recall over precision, canonicalize locally.** Ablation 2026-11-25: tightening the prompt killed POI recall 3→1. Keep the high-recall prompt; fix spelling/scoping in deterministic code (exonym map, name-fallbacks, unions).
 5. **POI specificity.** Only named places become pins; generics fold into stay notes. (Prevents the map from asserting things the traveler never said.)
 6. **PII never reaches Ember unredacted, binaries never land in telemetry.** Redaction report + trace descriptors on every response.
 7. **Cache = $0 and silent.** Hits return full payloads with `cache_hit: true` and append nothing to the spend trace (the trace stays honest proof-of-spend).
+
+## Optional step: bounded disambiguation (off by default)
+`POST /disambiguate` (body `{"itinerary": ...}`) runs after `/compile` and before `/geojson`. When the local resolver cannot settle a place alone, one extra call asks Ember to choose among candidates the local gazetteer already found.
+- **When it fires:** a stay whose name matches several towns (no curated entry, and no candidate more than 20x larger by population), or a named POI with no confident match but near-miss venues nearby. At most 8 items, 5 candidates each, batched into **one** call. Nothing ambiguous means zero calls.
+- **What Ember sees:** item ids, the traveler's wording, the other cities on the trip, and per candidate a label, country, region, population, category and distance to the nearest other stop. **No coordinates.** `assert_no_coordinates` rejects a request that carries one.
+- **What Ember returns:** a tool call `choose_candidates` with one candidate id or `none` per item. Ids not offered are dropped. A reply with no tool call means no picks (Ember supports `tool_choice: "auto"` only, so the call cannot be forced).
+- **What the renderer does:** maps the id back to a point locally. A picked pin carries `source: ember-pick:<gazetteer>` (and flows into GPX descriptions), never an `exact` badge. Anything dropped keeps its normal local pin and fallback badge.
+- **Cost control:** `reasoning_effort: minimal`, temperature 0, result cached by candidate set (repeat = $0).
 
 ## Measured cost model (Nov 25, live)
 

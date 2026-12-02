@@ -2,6 +2,17 @@
 
 Running build journal. Newest entries FIRST. Updated at each milestone (phase completion, major decision, submission).
 
+## 2026-12-02 (15:11 UTC) — Bounded disambiguation step (opt-in tool calling)
+**iolaire (pairing with Kiro)**
+- New `POST /disambiguate`: when the local resolver cannot settle a place, one extra Ember call picks among gazetteer candidates through a `choose_candidates` tool call. Off by default, at most 1 call and 8 items per compile, `reasoning_effort: minimal`, cached. Ember sees ids, labels, region, population and distance to the nearest other stop; never coordinates (`assert_no_coordinates` guards it). Picks render with `source: ember-pick:*`, never an exact badge.
+- Different from the repair loop cut earlier: no retries, no loop, never on the default path. The single-shot invariant now notes this one opt-in exception.
+- Live finding: Ember accepts `tool_choice: "auto"` only (forced and named choices return HTTP 400). The first live run failed on this, so the call is not forced and a reply without a tool call counts as no picks.
+- Measured on 13 hand-written ambiguous-stay trips: today's resolver 1/13, nearest-stop heuristic (free) 10/13, Ember 12/13 at $0.0019 total. The miss was a town absent from the candidate list; Ember answered `none`. Candidate recall was the real bottleneck: with the small city DB the right town was often missing from the list. With GeoNames (population, US/CA state) it was offered in 12/13. `geonames_data` index is now version 2 (adds admin1) and `candidates()`.
+- Scan of 168 cached compiles: country was filled for 445/446 stays and 20 stays (4.5%) were ambiguous, so the step rarely fires. Same-country duplicates (San José, Austin) dominate. A population-dominance rule (top candidate 20x the runner-up) skips questions like Paris FR vs Paris TX.
+- POI candidates were noisy ("Park Hotel Kyoto" for "Iwatayama monkey park" via the word "park"). Generic words no longer count and at least half of the distinctive tokens must match. One live POI batch (8 items) picked sensibly; judged by eye, not scored.
+- Tests: `scripts/test_disambiguate.py` (21 offline checks, stubbed model), boundary test registers `disambiguate` as core and `ambiguity` as renderer. Web UI: new checkbox (off by default) calls `/disambiguate` between compile and render, passes `picks` to `/geojson`, lists each decision in the panel, and badges picked pins. Browser check: Boston, Portland, Bar Harbor with the box checked made one call ($0.000148) and drew Portland, Maine; a repeat was cached at $0.
+- Bug found while checking the map (predates this step): leg endpoints were looked up by bare city name, so Boston became Boston, Lincolnshire (UK) and Portland became Portland, Victoria (Australia), drawing legs across oceans. `build_geojson` now passes the stay's country to the leg lookup. Stays and legs now agree.
+
 ## 2026-12-02 (14:36 UTC) — Audio narration input and media size limits
 **iolaire (pairing with Kiro)**
 - `/compile` accepts spoken narrations (MP3, WAV, AIFF/AIFC, M4A, OGG, FLAC, WebM). Ember takes MP3 and WAV, so `scripts/media_prep.py` converts to mono 16 kHz 32 kbps MP3 with pauses over 0.7 s removed and rejects over 10 minutes. ffmpeg is told the container explicitly and restricted to local files.

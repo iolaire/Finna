@@ -17,12 +17,16 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import validate_overpass as validator
 import geo_lookup
 
-ALLOWED_STAY_PROPS = {"seq", "kind", "city", "nights", "place", "address", "note", "fallback", "fallback_reason"}
+ALLOWED_STAY_PROPS = {"seq", "kind", "city", "nights", "place", "address", "note", "fallback", "fallback_reason", "source"}
 ALLOWED_POI_PROPS = {"kind", "name", "city", "fallback", "fallback_reason", "matched", "source"}
 ALLOWED_LEG_PROPS = {"seq", "kind", "mode", "from", "to", "fallback", "fallback_reason"}
 
 
-def build(compiled, tiers):
+def build(compiled, tiers, picks=None):
+    """`picks` (optional, from the opt-in disambiguation step): {"stay:<seq>"|"poi:<index>": {point, source, label}}.
+    A pick is a model choice among local candidates, so its source says so and it is never badged exact."""
+    picks = picks or {}
+    picked_cities = set()
     it = compiled.get("itinerary", {})
     by_id = {t.get("id"): t for t in tiers}
     feats, omitted = [], []
@@ -36,6 +40,10 @@ def build(compiled, tiers):
         seq = stay.get("seq")
         t = by_id.get("stay-%s" % seq, {})
         pt = t.get("point")
+        pick = picks.get("stay:%s" % seq)
+        if pick and pick.get("point"):
+            pt, t = pick["point"], {}  # an ambiguous name's probe result is untrustworthy: the chosen candidate wins
+            picked_cities.add(geo_lookup.canonical(stay.get("canonical_city") or "").lower())
         if not pt:
             pt, _src = geo_lookup.resolve(stay.get("canonical_city"), stay.get("country"))
             if pt and not t.get("fallback"):
@@ -54,6 +62,8 @@ def build(compiled, tiers):
         if t.get("fallback"):
             props["fallback"] = True
             props["fallback_reason"] = t.get("fallback_reason")
+        if pick and pick.get("point"):
+            props["source"] = pick.get("source")
         stay_pts[geo_lookup.canonical(stay.get("canonical_city") or "").lower()] = pt
         feats.append({"type": "Feature", "properties": {k: v for k, v in props.items() if k in ALLOWED_STAY_PROPS},
                       "geometry": {"type": "Point", "coordinates": pt}})
@@ -62,6 +72,10 @@ def build(compiled, tiers):
         if not t:
             t = next((x for x in tiers if x.get("kind") == "poi" and x.get("label") == poi.get("name")), {})
         pt = t.get("point")
+        pick = picks.get("poi:%d" % i)
+        if pick and pick.get("point") and (not pt or t.get("fallback")):
+            pt = pick["point"]
+            t = dict(t, fallback=False, fallback_reason=None, matched=pick.get("label"), source=pick.get("source"))
         if not pt:
             cc = city_country.get(geo_lookup.canonical(poi.get("city")).lower()) if isinstance(poi.get("city"), str) else None
             _cc, _csrc = geo_lookup.resolve(poi.get("city"), cc)
@@ -87,8 +101,10 @@ def build(compiled, tiers):
                       "geometry": {"type": "Point", "coordinates": pt}})
     for leg in it.get("legs", []) or []:
         # curated centroid first, then the pin already resolved for that stay (covers towns outside the curated list)
-        a = validator._city_centroid(leg.get("from")) or stay_pts.get(geo_lookup.canonical(leg.get("from") or "").lower())
-        b = validator._city_centroid(leg.get("to")) or stay_pts.get(geo_lookup.canonical(leg.get("to") or "").lower())
+        # pass the stay's country: a bare name like Boston or Portland otherwise lands in the UK or Australia
+        fk, tk = geo_lookup.canonical(leg.get("from") or "").lower(), geo_lookup.canonical(leg.get("to") or "").lower()
+        a = (stay_pts.get(fk) if fk in picked_cities else None) or validator._city_centroid(leg.get("from"), city_country.get(fk)) or stay_pts.get(fk)
+        b = (stay_pts.get(tk) if tk in picked_cities else None) or validator._city_centroid(leg.get("to"), city_country.get(tk)) or stay_pts.get(tk)
         if not a or not b:
             omitted.append("leg %s->%s (unknown city)" % (leg.get("from"), leg.get("to")))
             continue
