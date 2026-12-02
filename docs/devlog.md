@@ -46,6 +46,84 @@ Running build journal. Newest entries FIRST. Updated at each milestone (phase co
 - Two seeds carry clearly-fake PII (555 numbers, test codes) to exercise the redaction path. Generator now reads `seeds/*.md`. Corpus: 100 files, mean 120 words (was ~45).
 - Smoke on v2: 10/10 ok, 100% conformance, $0.0031/trip (richer inputs cost more, as expected). Full 100 re-run deferred to next milestone per spend-guard policy.
 
+## Nov 25 — Phase 3 DONE (uncommitted)
+- `web/index.html` + `web/app.js` (MapLibre, Carto basemap, no build step): paste box + PDF upload, one in-flight compile at a time, Private-mode toggle, seeded Poland/CR demo buttons, spend bar.
+- New endpoints: `GET /spend` (telemetry sums), `POST /probe-batch`, `POST /geojson`. Fixed two wiring bugs: `/` static mount swallowing API routes (mounts go last), `/probe-batch` raw-list body.
+- Full UI path verified live over HTTP: compile → probe → geojson → layers with provenance popups. Screenshots deferred (no headless browser in sandbox).
+
+## Nov 25 — Private-mode crash fix (uncommitted)
+- UI report: 500 on `/compile?date_offset=true`. Root cause: date regex matched `Booked 6` (capitalized word + number), `_MONTHS['booked']` → KeyError. Fix: month-membership guard in both `_sub` branches; non-months pass through untouched. Regression-tested, server restarted.
+
+## Nov 25 — Silent-drop fix + place fallback (uncommitted)
+- User report: compiled DC→San Miguel trip showed zero pins. Root cause: city absent from centroid table + empty area probe = point None = builder silently omitted everything.
+- Fix 1 (automatic): OSM place-node last resort (`nwr[name][place~city|town|…]`, verified live: SMA node -100.744,20.914) wired into `tier_for` wrapper — fires only when table lookup misses.
+- Fix 2 (honesty): UI now reports omitted features + fallback counts instead of an empty map; `build_geojson` already returned `omitted`, app.js ignored it.
+- Also added San Miguel de Allende to `data/centroids.json` (34 cities). No server restart needed (validator lazy-imported, app.js static).
+
+## Nov 25 — JSON inspector in UI (uncommitted)
+- Panel request: show the cleaned Ember JSON. Added open-by-default `<details>` with kept-vs-dropped summary line (stays/nights, legs, POIs, budget terms isolated, chatter dropped, PII redacted, date offset) + pretty-printed itinerary. Demos show an explanatory note instead.
+
+## Nov 25 — Spend widget honesty (uncommitted)
+- Widget said "Session spend" but `/spend` sums all-time logs. Now shows both: this-session (client-side accumulator, resets on reload) + all-time from telemetry (auto-refreshes every 30s so parallel sessions show up).
+
+## Nov 25 — Hotels kept, flights un-invented (uncommitted)
+- User report: Mérida compile dropped Hotel María Jose + Casa Xtakay; bus rides labeled flights. Root causes: stays schema had no accommodation field; mode-continuation rule ignored endpoint kinds.
+- Fixes: optional `place` on stays (airports/transit explicitly never stays) carried through GeoJSON + popup; continuation now only same-kind endpoints (city→city ground/rail, airport→airport flight), else ground transfer.
+- Added airport-code aliases (DCA/MIA/MID/DFW/ORD→cities) + Miami/Dallas/Chicago centroids (37 cities) so flight legs resolve. Verified: María Jose 3n + Xtakay 2n, 4 flights + 2 ground transfers, fixture-aligned.
+
+## Nov 25 — Probe caching + honest pipeline (uncommitted)
+- User report: live compiles never rendered (demos fine). Diagnosis: multi-minute server-side probes with zero progress UI, buttons re-enabled mid-probe, and probe failures swallowed into an empty map.
+- Fixes: 7-day disk cache on probe results (QL-hash keyed; failures never cached) — first probe pays, repeats are instant. UI stays locked through probe→render with elapsed timer + honest copy; failures now loud with retry guidance.
+- No restart needed (validator lazy-imported, app.js static). Refresh + recompile reuses the $0 compile cache; first probe of new blocks is live (~1 min each at peak), then cached.
+
+## Nov 25 — Offline geo databases (uncommitted)
+- Found + vendored: OurAirports (public domain, 8,799 IATA airports, 1.2MB) and joelacus/world-cities-5000 (GeoNames-derived CC-BY 4.0, attributed in data/README + README; 70k towns, 5.2MB). No scraping, clean licenses.
+- `scripts/geo_lookup.py`: curated → airport code → city DB (country-filtered, `~CC`-flagged first matches) → live OSM place-node. Aliases centralized there; assembler imports them.
+- Blocks now carry country for disambiguation; QL byte-identical (no re-probes needed); both demo maps rebuilt (10 + 15 feats, 0 omitted).
+
+## Nov 25 — Ember core boundary defined + enforced (uncommitted)
+- `docs/ember-core.md`: the contract judges evaluate — components table, one-way dependency, 7 invariants (single-shot, temp 0, no coords/syntax, recall-over-precision, specificity, PII/binaries, silent cache), measured cost model, versioning rule, judge probes.
+- `scripts/test_boundary.py`: AST check that no core module imports renderer modules — passes (15 files). Run before every push.
+
+## Nov 25 — Progressive pipeline stepper (uncommitted)
+- 4-stage flow (Sanitize, Ember, Probe, Render): gray idle, amber pulse while running, green done, red on error — driven strictly by real fetch boundaries. Ember green = compile response received, the exact moment geocoding wait begins.
+- No timings displayed (dropped per feedback); backend keeps `stages` ms in the payload for logs only. Demos reset the flow so gray honestly means did-not-run.
+
+## Nov 25 — Stay addresses captured (uncommitted)
+- Ember now captures street addresses verbatim into stays (`place` + `address`), carried through GeoJSON into map popups. Verified: María Jose + Calle 64 address, Casa Xtakay + Calle 43 address.
+- Server note: `--workers 2` multiprocess mode is flaky in this sandbox (EADDRINUSE races on restart); running single-worker — the `asyncio.to_thread` offload already fixed benchmark throughput, workers were belt-and-braces.
+
+## Nov 25 — Progressive rendering (uncommitted)
+- Map no longer waits for probes: `/geojson` with empty tiers resolves everything offline (geo DB first, "local pin — probe pending" badge) and draws instantly; UI then probes blocks one-by-one via single-block `/probe`, upgrading pins in place with stable layer ids (no flicker, no refit).
+- Verified: 10/10 features instantly, 0 omitted, 6 provisional badges awaiting probe upgrades. Probe results carry `cached` flags; UI reports cached counts.
+
+## Nov 25 — One-probe-at-a-time gate (uncommitted)
+- `asyncio.Semaphore(1)` around `/probe` + `/probe-batch` (threads offloaded, never blocking the loop). UI chain was already sequential; the gate covers parallel tabs/retries. Verified: 3 parallel probes serialize, all get proper tier responses, zero Overpass errors.
+- Ops lesson: `curl` health checks flake in this sandbox (trust the server log + browser, not curl); `pkill` + fixed sleeps race the port — poll for PORT-FREE instead of sleeping blind.
+
+## Nov 26 — Local POI database, no vendoring (uncommitted)
+- Found it: Overture Maps Places (CDL, attributed) + OurAirports (public domain, already vendored small). Foursquare OS skipped (bucket moved; HF mirror unverifiable). Rejected scraping wholesale.
+- Design fix after pushback on 12MB/country: nothing vendored. Trip-sized 1° boxes extract on demand into git-ignored `.finna-cache/places/` (San José box 4.7MB, extracted in seconds); any country works, repo stays lean.
+- `geo_lookup.places_lookup` (exact → confident substring) feeds a new instant-exact tier ahead of all Overpass probing. Teatro Nacional resolves locally at 0.97 confidence.
+
+## Nov 26 — README system diagram (uncommitted)
+- Mermaid flowchart under How-it-works: INPUT → Ember core (sanitize/router/cache/1 call/strict JSON) → deterministic renderer (assemble/probe/GeoJSON/map), telemetry tap. Boundary + ember-core doc linked.
+
+## Nov 26 — Cost table + v2 benchmark in README (uncommitted)
+- New `Cost & timing` section: per-example rows (Poland/CR-native/CR-gated/Mérida with tokens, $, latency) + full batch rows. Full 100 re-run on rich corpus (benchmark-last.json was clobbered by a smoke run — spend-guard now protects it): 100/100, $0.3248 total ($0.0032/trip), 192s cold, 1,195 trips/s warm. Plan + README benchmark tables updated to v2.
+
+## Nov 26 — Benchmark spend lock (uncommitted)
+- `--n 100` without `--confirm-full` now exits 1 before spending a cent; runs that would breach $10 abort (telemetry-checked estimate). Smoke default (`--n 10`, ~$0.02) unaffected. Verified: unconfirmed full run refused, $0 spent.
+
+## Nov 26 — Latency logging (uncommitted)
+- Trace records lacked timing entirely. Now: every Ember call logs `latency_ms` (verified live: 7616ms call, stages split sanitize 0 / ember 7618 / assemble 0 — the breakdown is honest, Ember is the whole call).
+- New `telemetry/compiles.jsonl`: per-compile source, cache_hit, cost, latency, stage split, tokens, pdf route, redaction counts (hits logged too). `/spend` reports median latency + cache-hit counts.
+
+## Nov 26 — Docs sync sweep (uncommitted)
+- README: refreshed repo layout (api/web/scripts/data/docs/telemetry), new Web UI section (stepper, inspector, demos, spend bar), Cost & timing table, v2 benchmark numbers, data attribution.
+- Plan: spend-gated benchmark (`--confirm-full`, budget abort), offline geo chain (airports.json/cities.json/Overture boxes), compiles.jsonl + benchmark-last.json in proof pack, progressive rendering + 7-day probe cache.
+- Verified no other staleness: fixture Expected blocks match assembler output; ember-core invariants still hold; boundary test passes.
+
 ## Next
 - Phase 1 core: `api/main.py` (`POST /compile` + static) + `scripts/assemble_overpass.py`, Costa Rica PDF path first.
 

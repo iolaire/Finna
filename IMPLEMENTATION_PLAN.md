@@ -5,7 +5,7 @@
 
 ## Locked decisions
 
-- **Strictness policy: degrade to city-centroid fallback.** Chain: exact POI query → city-area query → `data/centroids.json` → area-center from the Overpass response itself → country centroid → omit point (stay remains in timeline). Every fallback sets `properties.fallback: true` + `fallback_reason`. Never fail closed on demo day; validator logs which tier served each feature. Never call Ember for coordinates: a token-spending, hallucination-prone lookup is the worst possible safety net, and unknown cities are rare enough to curate into `centroids.json` when logged.
+- **Strictness policy: degrade to city-centroid fallback.** Chain: local Overture venue match (on-demand trip box, instant when cached) → exact POI query → city-area query → offline resolution (`centroids.json` curated → 8.8k IATA airports → 70k-town city DB, country-filtered; see `data/README.md`) → OSM place-node center (automatic last resort, no Ember) → omit point with a UI-visible reason (never silent). Builder reports `omitted`; UI shows fallback badges + omission notes. Every fallback sets `properties.fallback: true` + `fallback_reason`. Never fail closed on demo day; validator logs which tier served each feature. Never call Ember for coordinates: a token-spending, hallucination-prone lookup is the worst possible safety net, and unknown cities are rare enough to curate into `centroids.json` when logged.
 - **Inferred legs: keep labeling.** Any leg/transfer not explicit in source keeps `mode: "... (inferred — ...)"` end-to-end (JSON → GeoJSON properties → map badge). No silent invention.
 - **Scope: Poland + Costa Rica are v1; Mérida + 2 cruises are fixtures only** (regression tests, not demo paths).
 - **POI specificity: map ONLY what the source mentions.** Only specifically named places become pins; generic mentions (murals, dwarves) fold into the stay `note`, never pins. A named venue maps to itself only — never its contents (no stores inside a mall). Prompt rule + assembler exact-name fallback for tagless POIs; fixture updated (1 POI, stay notes carry generics).
@@ -16,7 +16,7 @@
 
 ## Architecture (v1) — FastAPI-only (Flask cut)
 
-Part 1 — Compile API (high-concurrency; Ember-bound, scales). Two-pass inside one endpoint call:
+Part 1 — Compile API (high-concurrency; Ember-bound, scales). Two-pass inside one endpoint call. (Boundary: the Ember core — sanitize → extract → trace → cache — is the hackathon substance and is documented in `docs/ember-core.md`; the mapping renderer consumes core JSON one-way, enforced by `scripts/test_boundary.py`. `api/main.py` orchestrates both.)
 
 ```
 [ text | PDF bytes ] → POST /compile
@@ -36,7 +36,7 @@ Part 2 — Static UI served by Part 1 (single-user; Overpass-bound, sequential p
   → Overpass probe + centroid fallback → GeoJSON → MapLibre map + cost panel
 ```
 
-Why this shape: Ember calls are independent and tiny (fan out freely); Overpass probes are rate-limited (~2 in flight) and slow. The `/compile` endpoint never touches Overpass; the browser flow calls `/compile` then probes Overpass sequentially. Browser never touches the API key or Ember directly. One service to build, deploy, and demo — Flask cut.
+Why this shape: Ember calls are independent and tiny (fan out freely); Overpass probes run strictly one at a time, process-wide (`PROBE_SEM`), and are slow. Local resolution comes first: `data/centroids.json` (curated) → `data/airports.json` (8.8k IATA, OurAirports public domain) → `data/cities.json` (70k towns, GeoNames CC-BY) → on-demand Overture Places boxes (CDL, git-ignored cache) → live OSM place-node — all offline except the last two, none of it Ember. See `data/README.md` and `scripts/geo_lookup.py`. The `/compile` endpoint never touches Overpass; the browser flow calls `/compile` then probes Overpass sequentially. Browser never touches the API key or Ember directly. One service to build, deploy, and demo — Flask cut.
 
 New code (all in `Finna/`):
 
@@ -46,7 +46,7 @@ Part 1 — `api/` (FastAPI + uvicorn; stateless; localhost in v1, horizontally s
 - `scripts/sanitize_input.py` — PRIVACY PRE-PASS (local-only, $0, DONE): redaction default-ON (confirmation locators, e-tickets, emails, phones → placeholders + count report); opt-in Private mode shifts absolute dates by random ±7..60 days (relatives like "3 nights" untouched), offset stored per-compile and reversed on ISO date fields in Ember's JSON output. Sanitized fixtures (e.g. Mérida's XXXXXX codes) double as proof redaction doesn't break extraction.
 - `scripts/compile_itinerary.py` — thin CLI client of Part 1 for tests: `--text/--pdf [--force]` → saves JSON to `telemetry/`.
 - `scripts/assemble_overpass.py` — deterministic QL builder: tested area/POI templates + Ember's tags/bboxes → `overpass_ql[]`. Ember never writes syntax.
-- `scripts/run_batch_benchmark.py` — HEADLINE Scale deliverable: N trip snippets (realistic messy corpus: forum-style reports + synthetic typo variants) → timed compiles with cache on → trips/sec, cost/trip, failure rate → README Scale table.
+- `scripts/run_batch_benchmark.py` — HEADLINE Scale deliverable: N trip snippets (10 hand-written rich seeds × seeded variants in `data/benchmark_corpus/`) → timed compiles with cache on → trips/sec, cost/trip, failure rate → README Scale table. Smoke default `--n 10` (~$0.02); full runs require `--n 100 --confirm-full` and abort past the $10 budget.
 
 Part 2 — Static UI served by FastAPI (localhost only, one in-flight compile per window):
 
@@ -87,32 +87,34 @@ Goal: kill unknowns before building.
   | Metric | Result |
   |---|---|
   | Itineraries (cold, uncached) | 100/100 ok |
-  | Wall-clock, cold | 109.0s (concurrency=8) |
-  | Wall-clock, warm (cached) | 0.1s → 1092 trips/sec |
-  | Input tokens, cold | 43,235 |
-  | Output tokens, cold | 376,282 (reasoning-heavy) |
-  | Total API cost | $0.1925 |
-  | Cost per trip | $0.001925 |
+  | Wall-clock, cold | 192.3s (concurrency=8) |
+  | Wall-clock, warm (cached) | 0.1s → 1,195 trips/sec |
+  | Input tokens, cold | 66,908 |
+  | Output tokens, cold | 636,153 (reasoning-heavy) |
+  | Total API cost | $0.3248 |
+  | Cost per trip | $0.0032 |
   | Schema conformance | 100/100 |
-  | Median compile latency | 8089 ms |
+  | Median compile latency | 13504 ms |
   Probe tiers (live, midday): Poland 4 area / 1 exact / 1 centroid; Costa Rica 2 area / 8 centroid (congestion; fallback held, zero crashes).
   Infra lesson: sync Ember client blocked the event loop (100 trips crawled) → `asyncio.to_thread` + `--workers 2` fixed it.
 - **Done when:** `demo/costa-rica.geojson` + `demo/poland.geojson` build with zero validator crashes ✓ (10 + 15 features, 0 omitted); every feature carries provenance ✓; empty-Overpass case demonstrably falls back ✓; benchmark table pasted into README ✓ — Scale story locked BEFORE UI work starts.
 
 ## Phase 3 — Static UI on FastAPI (1 day; Flask cut)
 
-- [ ] Static `web/`: `index.html` + `app.js` served by FastAPI; paste box + PDF upload POST to `/compile` **one at a time per window** (button disabled while pending); then validate → render.
-- [ ] Layers: stays (numbered), POIs, legs (flight vs. ground/river styles); click shows provenance (fallback/inferred badges, confirmations, prices).
-- [ ] Budget tracker widget: per-compile input/output/cached tokens, latency ms, tier, $ + running balance vs. $10 ceiling (reads telemetry).
-- [ ] Polish for video: seeded Poland + Costa Rica one-click demos.
-- **Done when:** cold-load → paste Poland → map in <60s; upload Costa Rica PDF → map + cost line; screenshots captured.
+- [x] Static `web/` (mounts registered AFTER API routes — a `"/"` static mount otherwise swallows them): `index.html` + `app.js` served by FastAPI; paste box + PDF upload POST to `/compile` **one at a time per window** (button disabled while pending); then validate → render.
+- [x] Layers: stays (blue numbered), POIs (orange), legs (blue solid ground / red dashed flight); click shows provenance (fallback/inferred badges, matched OSM names, notes).
+- [x] Budget tracker widget: `GET /spend` sums telemetry (calls, spent, remaining vs $10 + bar); per-compile cost line from each response.
+- [x] Polish for video: seeded Poland + Costa Rica one-click demos (`/demo/*.geojson`, $0, no key needed). UI flow `/compile` → per-block `/probe` → `/geojson` verified live.
+- [x] Progressive rendering + pipeline stepper (Sanitize → Ember → Probe → Render, driven by real request boundaries): local pins draw instantly from the offline DB, then upgrade in place as serial probes return; 7-day probe cache makes repeats instant; failures are loud, never silent maps.
+- [ ] Screenshots for README (video-day task — no headless browser in dev sandbox).
+- **Done when:** cold-load → paste Poland → map <60s ✓ (cached instant; live ~30–60s); upload Costa Rica PDF → map + cost line ✓ (gated extracted-text route); screenshots deferred to video day.
 
 ## Phase 4 — Video + submission (1 day, buffer included)
 
 - [ ] 3-min beats (video recorded from CACHED `demo/*.geojson`; exactly ONE live compile = Poland typo moment): 0:00–0:30 problem (freeform itineraries trapped in text; Overpass too brittle for humans) → 0:30–1:15 LEAD: Costa Rica vendor PDF (cached; native PDF in, $3,396 pricing + 12 optionals kept out of map data, 2 included stops locked) → 1:15–1:45 live Poland typo compile ("Ponzan"/"Warclaw" → rail corridor + dwarf-hunting stay-note badge + cost $0.000x) → 1:45–2:15 resilience (missing POI → centroid fallback badge + tier report; self-heal ONLY if built) → 2:15–3:00 batch benchmark table (trips/sec, $/trip, failure %) + usage dashboard + under-$10 story.
 - [ ] Record, export. Attribution in the FIRST 20 seconds (verbatim): "Finna is a completely new open-source project built solo from scratch during this hackathon. While the inspiration came from messy personal travel notes and previous experiments with spatial mapping, 100% of the repository, prompts, and pipeline were written and committed during the build window."
 - [ ] Repo polish: `LICENSE` (MIT, done), `.env.example` (done), README benchmark table + demo GIF/screenshots, `git commit`.
-- [ ] Proof pack: Usage-page screenshot (Nov 23–Dec 2, Ember filter) + `telemetry/muse_ember_traces.jsonl` + Muse Code `/export` if used. Submit.
+- [ ] Proof pack: Usage-page screenshot (Nov 23–Dec 2, Ember filter) + `telemetry/muse_ember_traces.jsonl` (tokens, $, latency_ms per call) + `telemetry/compiles.jsonl` (per-compile latency/stages/cache) + `telemetry/benchmark-last.json` (milestone 100-trip table) + Muse Code `/export` if used. Submit.
 - **Done when:** submitted before Dec 2, 9PM ET with public repo + video + description + trace.
 
 ## Risks

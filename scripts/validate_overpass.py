@@ -24,9 +24,39 @@ MIRRORS = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 UA = "FinnaValidator/0.1 (contact: finna-local; hackathon research, low cadence)"
+PROBE_CACHE_DIR = ROOT / ".finna-cache" / "probes"
+PROBE_TTL_S = 7 * 24 * 3600
 
 
-def probe(ql, timeout=60):
+def _probe_cache_get(key):
+    import hashlib
+    p = PROBE_CACHE_DIR / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:32] + ".json")
+    try:
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        if time.time() - rec.get("at", 0) < PROBE_TTL_S:
+            meta = dict(rec["meta"])
+            meta["cache_hit"] = True
+            return rec["elements"], meta
+    except (FileNotFoundError, ValueError, KeyError, json.JSONDecodeError):
+        pass
+    return None
+
+
+def _probe_cache_put(key, elements, meta):
+    import hashlib
+    try:
+        PROBE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        p = PROBE_CACHE_DIR / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:32] + ".json")
+        p.write_text(json.dumps({"at": time.time(), "elements": elements, "meta": meta}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def probe(ql, timeout=60, cache=True):
+    if cache:
+        hit = _probe_cache_get(ql)
+        if hit is not None:
+            return hit
     data = urllib.parse.urlencode({"data": ql}).encode()
     last_err = "no mirrors tried"
     for url in MIRRORS:
@@ -40,6 +70,7 @@ def probe(ql, timeout=60):
                 els = json.loads(body).get("elements", [])
             except Exception:
                 return None, {"mirror": url, "ms": ms, "error": "non-JSON: " + body[:120]}
+            _probe_cache_put(ql, els, {"mirror": url, "ms": ms, "http": 200})
             return els, {"mirror": url, "ms": ms, "http": 200}
         except Exception as e:
             last_err = str(e)[:160]
@@ -56,13 +87,52 @@ def _el_point(el):
     return None
 
 
-def _city_centroid(city):
-    hit = CENTROIDS.get(_canonical_city(city) if isinstance(city, str) else city)
-    if isinstance(hit, dict) and "lon" in hit and "lat" in hit:
-        return [hit["lon"], hit["lat"]]
-    if isinstance(hit, (list, tuple)) and len(hit) == 2:
-        return [hit[0], hit[1]]
+def _city_centroid(city, country=None):
+    import geo_lookup
+    pt, _src = geo_lookup.resolve(city, country)
+    return pt
+
+
+def _place_fallback(city):
+    """Last resort: OSM place-node center (deterministic, no Ember)."""
+    city = _canonical_city(city) if isinstance(city, str) else city
+    if not city or not _clean_value(city):
+        return None
+    ql = '[out:json][timeout:25];nwr["name"="%s"]["place"~"city|town|village|hamlet|municipality"];out center 1;' % city
+    els, meta = probe(ql, timeout=40)
+    if not els:
+        return None
+    for el in els:
+        pt = _el_point(el)
+        if pt:
+            return pt
     return None
+
+
+def _clean_value(v):
+    if not isinstance(v, str) or not v:
+        return None
+    if any(ord(ch) < 32 or ch in ';{}()[]"' for ch in v):
+        return None
+    return v
+
+
+def places_tier(block):
+    """Instant local exact tier from the Overture slice. Returns tier dict or None."""
+    import geo_lookup
+    if block.get("kind") != "poi":
+        return None
+    label = block.get("label") or ""
+    center, _csrc = geo_lookup.resolve(block.get("city"), block.get("country"))
+    pt, src = geo_lookup.places_lookup(label, block.get("country"), center)
+    if not pt:
+        return None
+    return {
+        "id": block.get("id"), "kind": "poi", "city": block.get("city"),
+        "label": label, "mirror": "local", "ms": 0, "elements": 1,
+        "tier": "exact", "fallback": False, "fallback_reason": None,
+        "point": pt, "matched": label, "source": src, "cached": True,
+    }
 
 
 def _target_name(block):
@@ -70,12 +140,12 @@ def _target_name(block):
     return label
 
 
-def tier_for(block, elements, meta):
+def _tier_for(block, elements, meta):
     city = block.get("city")
-    centroid = _city_centroid(city)
+    centroid = _city_centroid(city, block.get("country"))
     base = {
         "id": block.get("id"), "kind": block.get("kind"), "city": city,
-        "label": block.get("label"), "mirror": meta.get("mirror"),
+        "label": block.get("label"), "mirror": meta.get("mirror"), "cached": bool(meta.get("cache_hit")),
         "ms": meta.get("ms"), "elements": len(elements) if elements is not None else 0,
     }
     if elements is None:
@@ -108,9 +178,26 @@ def tier_for(block, elements, meta):
     return base
 
 
+def tier_for(block, elements, meta):
+    base = _tier_for(block, elements, meta)
+    if base.get("point") is None and block.get("city"):
+        pt = _place_fallback(block.get("city"))
+        if pt:
+            base["point"] = pt
+            base["tier"] = "area"
+            base["fallback"] = True
+            prev = base.get("fallback_reason") or "no coordinates"
+            base["fallback_reason"] = prev + " | OSM place-node center"
+    return base
+
+
 def validate_blocks(blocks, sleep_s=2):
     report = []
     for b in blocks:
+        pt = places_tier(b)
+        if pt is not None:
+            report.append(pt)
+            continue
         from assemble_overpass import validate_ql
         errs = validate_ql(b["overpass_ql"])
         if errs:

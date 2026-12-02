@@ -25,12 +25,11 @@ def _clean_value(v):
     return v
 
 
-EXONYM_MAP = {
-    "warsaw": "Warszawa", "lodz": "Łódź", "poznan": "Poznań",
-    "ponzan": "Poznań", "wroclaw": "Wrocław", "warclaw": "Wrocław",
-    "krakow": "Kraków", "cracow": "Kraków",
-    "washington": "Washington, D.C.", "washington, d.c.": "Washington, D.C.", "dc": "Washington, D.C.",
-}
+try:
+    from geo_lookup import CITY_ALIASES as EXONYM_MAP
+except ImportError:
+    EXONYM_MAP = {}
+# (alias table lives in geo_lookup.CITY_ALIASES; imported above)
 
 
 def _canonical_city(city):
@@ -164,6 +163,7 @@ def assemble(itinerary):
             "id": "stay-%s" % (stay.get("seq", n)),
             "kind": "stay",
             "city": city,
+            "country": stay.get("country"),
             "label": "%s (%sn)" % (city, stay.get("nights", "?")),
             "overpass_ql": ql,
         })
@@ -178,6 +178,7 @@ def assemble(itinerary):
             "id": "poi-%d" % n,
             "kind": "poi",
             "city": city,
+            "country": country,
             "label": poi.get("name", "poi"),
             "overpass_ql": ql,
         })

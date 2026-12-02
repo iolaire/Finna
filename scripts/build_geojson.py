@@ -15,9 +15,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import validate_overpass as validator
+import geo_lookup
 
-ALLOWED_STAY_PROPS = {"seq", "kind", "city", "nights", "note", "fallback", "fallback_reason"}
-ALLOWED_POI_PROPS = {"kind", "name", "city", "fallback", "fallback_reason", "matched"}
+ALLOWED_STAY_PROPS = {"seq", "kind", "city", "nights", "place", "address", "note", "fallback", "fallback_reason"}
+ALLOWED_POI_PROPS = {"kind", "name", "city", "fallback", "fallback_reason", "matched", "source"}
 ALLOWED_LEG_PROPS = {"seq", "kind", "mode", "from", "to", "fallback", "fallback_reason"}
 
 
@@ -25,15 +26,28 @@ def build(compiled, tiers):
     it = compiled.get("itinerary", {})
     by_id = {t.get("id"): t for t in tiers}
     feats, omitted = [], []
+    city_country = {}
+    for stay in it.get("stays", []) or []:
+        c = stay.get("canonical_city") or stay.get("city")
+        if isinstance(c, str) and stay.get("country"):
+            city_country[geo_lookup.canonical(c).lower()] = stay.get("country")
     for stay in it.get("stays", []) or []:
         seq = stay.get("seq")
         t = by_id.get("stay-%s" % seq, {})
         pt = t.get("point")
         if not pt:
+            pt, _src = geo_lookup.resolve(stay.get("canonical_city"), stay.get("country"))
+            if pt and not t.get("fallback"):
+                t = dict(t, fallback=True, fallback_reason="local pin — probe pending")
+        if not pt:
             omitted.append("stay-%s (no coordinates)" % seq)
             continue
         props = {"seq": seq, "kind": "stay", "city": stay.get("canonical_city"),
                  "nights": stay.get("nights")}
+        if stay.get("place"):
+            props["place"] = stay.get("place")
+        if stay.get("address"):
+            props["address"] = stay.get("address")
         if stay.get("note"):
             props["note"] = stay.get("note")
         if t.get("fallback"):
@@ -47,6 +61,16 @@ def build(compiled, tiers):
             t = next((x for x in tiers if x.get("kind") == "poi" and x.get("label") == poi.get("name")), {})
         pt = t.get("point")
         if not pt:
+            cc = city_country.get(geo_lookup.canonical(poi.get("city")).lower()) if isinstance(poi.get("city"), str) else None
+            _cc, _csrc = geo_lookup.resolve(poi.get("city"), cc)
+            pt, psrc = geo_lookup.places_lookup(poi.get("name"), cc, _cc)
+            if pt:
+                t = dict(t, fallback=False, fallback_reason=None, matched=poi.get("name"), source=psrc)
+            else:
+                pt, _src = geo_lookup.resolve(poi.get("city"), cc)
+                if pt and not t.get("fallback"):
+                    t = dict(t, fallback=True, fallback_reason="local pin — probe pending")
+        if not pt:
             omitted.append("poi %s (no coordinates)" % poi.get("name"))
             continue
         props = {"kind": "poi", "name": poi.get("name"), "city": poi.get("city")}
@@ -55,6 +79,8 @@ def build(compiled, tiers):
             props["fallback_reason"] = t.get("fallback_reason")
         if t.get("matched"):
             props["matched"] = t.get("matched")
+        if t.get("source"):
+            props["source"] = t.get("source")
         feats.append({"type": "Feature", "properties": {k: v for k, v in props.items() if k in ALLOWED_POI_PROPS},
                       "geometry": {"type": "Point", "coordinates": pt}})
     for leg in it.get("legs", []) or []:

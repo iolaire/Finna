@@ -74,7 +74,9 @@ def summarize(results, elapsed, label):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=10,
-                      help="Smoke default is 10 trips (~$0.02). Full 100-trip milestone runs ONLY via explicit --n 100 (~$0.20).")
+                      help="Smoke default is 10 trips (~$0.02). Full runs need explicit --n N AND --confirm-full.")
+    ap.add_argument("--confirm-full", action="store_true",
+                      help="REQUIRED for --n > 25: acknowledges real Ember spend (see estimate below).")
     ap.add_argument("--concurrency", type=int, default=8)
     args = ap.parse_args()
     all_files = sorted(CORPUS.glob("*.md"))
@@ -85,6 +87,20 @@ def main():
         files = [all_files[int(i * step)] for i in range(args.n)]
     print("mode: %s (%d trips, est. max ~$%.2f at $0.006/trip ceiling)" % (
         "FULL milestone" if args.n >= len(all_files) else "smoke", len(files), len(files) * 0.006))
+    if args.n > 25 and not args.confirm_full:
+        print("REFUSED: --n %d would spend real money. Re-run with --confirm-full to proceed." % args.n)
+        print("(Full 100-trip runs are milestone-only: final numbers refresh, major prompt changes.)")
+        return 1
+    try:
+        import json as _json
+        spent = sum(_json.loads(l)["usage"]["estimated_cost_usd"]
+                      for l in open(ROOT / "telemetry" / "muse_ember_traces.jsonl") if l.strip())
+        print("session spend so far: $%.4f / $10 budget" % spent)
+        if spent + len(files) * 0.006 > 10.0:
+            print("REFUSED: this run could breach the $10 budget. Aborting.")
+            return 1
+    except FileNotFoundError:
+        pass
     texts = [f.read_text(encoding="utf-8") for f in files]
     print("blurbs: %d (concurrency=%d)" % (len(texts), args.concurrency))
     t0 = time.time()
@@ -117,4 +133,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main() or 0)

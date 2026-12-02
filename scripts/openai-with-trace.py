@@ -182,7 +182,9 @@ def call_muse_ember_with_trace(messages, tools=None, tool_choice=None, response_
     if temperature is not None:
         payload["temperature"] = temperature
 
+    t_call = time.time()
     response = client.chat.completions.create(**payload)
+    latency_ms = int((time.time() - t_call) * 1000)
 
     # Extract token metrics
     usage = getattr(response, "usage", None)
@@ -217,6 +219,7 @@ def call_muse_ember_with_trace(messages, tools=None, tool_choice=None, response_
             "pricing_tier": tier_name,
             "rates_per_m": rates,
             "estimated_cost_usd": round(cost, 6),
+            "latency_ms": latency_ms,
         },
     }
 

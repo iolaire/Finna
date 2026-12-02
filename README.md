@@ -26,6 +26,45 @@ Technique learnings from Vegrún (no reused code — all Finna code is new work 
 3. Local validator checks Overpass QL + GeoJSON before rendering — invalid output never hits the map.
 4. One FastAPI service (`localhost:8000`) serves both `POST /compile` and the static MapLibre page — no Flask, no second port, no CORS. Every call is traced with tokens + $ cost.
 
+### System diagram
+
+The Ember core (understanding) is the entry; the renderer (pins) is deterministic and swappable. The boundary is enforced by `scripts/test_boundary.py` — see [docs/ember-core.md](docs/ember-core.md).
+
+```mermaid
+flowchart TD
+    subgraph IN["Input"]
+        T["messy text<br/>typos, chatter, opinions"]
+        P["vendor PDF<br/>quotes, bookings"]
+    end
+    subgraph CORE["Ember core — the hackathon entry"]
+        S["sanitize (local, $0)<br/>redact PII, Private-mode dates"]
+        R{"PDF router<br/>native or extracted?"}
+        C{"cache hit?"}
+        E["Muse Ember<br/>ONE extraction call<br/>temp 0, json_object"]
+        J["strict itinerary JSON<br/>stays, legs, named POIs, budget_terms"]
+    end
+    subgraph RENDER["Deterministic renderer — $0, no tokens"]
+        A["assemble QL<br/>templates only, Ember never writes syntax"]
+        PR["resolve + probe<br/>local venues, airports, cities, Overpass"]
+        G["GeoJSON + badges<br/>fallback, inferred, source"]
+        M["MapLibre map<br/>instant local pins, live upgrades"]
+    end
+    TEL[("telemetry<br/>tokens, $, cache_hit")]
+    T --> S
+    P --> R
+    R -->|"native, fits tier"| E
+    R -->|"extracted text"| S
+    S --> C
+    C -->|"hit — $0, no trace"| J
+    C -->|"miss — exactly 1 call"| E
+    E --> J
+    J --> A
+    A --> PR
+    PR --> G
+    G --> M
+    E -.-> TEL
+```
+
 ## Repo layout
 
 ```
@@ -34,15 +73,36 @@ Finna/
 ├── .env                          # NOT committed — see Setup (muse-ember-hackathon: <key>)
 ├── "Muse Ember Hackathon Notes.txt"  # original pitch + background
 ├── docs/rules/                   # hackathon rules (PDF + searchable .md)
+├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /spend + static map
+├── web/                          # static MapLibre UI (paste + PDF upload, stepper, JSON inspector, spend bar)
 ├── scripts/
-│   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace
-│   └── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
+│   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace (tokens, $, latency_ms)
+│   ├── sanitize_input.py         # local PII pre-pass + Private-mode dates (+ optional Presidio names)
+│   ├── compile_cache.py          # content-hash cache (hit = $0, no trace)
+│   ├── assemble_overpass.py      # deterministic QL templates (Ember never writes syntax)
+│   ├── validate_overpass.py      # server-side probes + fallback tiers (exact/area/centroid)
+│   ├── geo_lookup.py             # offline resolution: curated → airports → cities → Overture boxes
+│   ├── build_geojson.py          # validated FeatureCollections with provenance
+│   ├── compile_itinerary.py      # thin CLI client for tests
+│   ├── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
+│   ├── run_batch_benchmark.py    # Scale benchmark (smoke default; --n 100 needs --confirm-full)
+│   ├── make_benchmark_corpus.py   # seeded realistic corpus generator (+ seeds/)
+│   └── test_boundary.py          # AST check: core never imports the renderer
 ├── prompts/
 │   └── hackathon-scoring-prompt.md  # paste into your IDE to self-score vs. rubric
+├── data/                         # centroids.json (curated) + airports/cities (open data) — see data/README.md
+├── demo/                         # committed pre-rendered maps (video source + seeded UI demos)
+├── docs/                         # ember-core.md (the contract), ember-notes.md, devlog.md, rules/
 └── telemetry/
-    ├── muse_ember_traces.jsonl   # proof-of-usage trace (generated)
+    ├── muse_ember_traces.jsonl   # proof-of-usage trace (tokens, $, latency_ms per call)
+    ├── compiles.jsonl            # per-compile history (latency, stages, cache hits, routes)
+    ├── benchmark-last.json       # milestone 100-trip results (smoke writes benchmark-smoke.json)
     └── score-prompt-*.md         # filled scoring prompts (local only, git-ignored)
 ```
+
+## Web UI
+
+`uvicorn api.main:app --port 8000` → http://localhost:8000: paste a narrative or upload a vendor PDF, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. The spend bar shows this-session and all-time totals against the $10 budget.
 
 ## Setup
 
@@ -104,21 +164,37 @@ Rubric source: `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.
 - [ ] Prompt/token trace: screenshot of Usage page (Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl` (+ `/export` Trajectory JSON if Muse Code was used)
 - [ ] Spend ≤ $10, new work only, no banned-category content
 
-## Scale benchmark (measured Nov 25, 100 trips)
+## Cost & timing (measured, live Ember calls)
 
-Corpus: 100 blurbs from 10 hand-written rich seeds x 10 seeded typo/chatter/trim variants (`data/benchmark_corpus/seeds/`, seed 11) — messy narratives, booking exports, airline emails, hotel quotes, forum posts, chat logs, day-by-days, brochures, group threads, bleisure (mean 120 words; two seeds carry clearly-fake PII to exercise redaction). Cold = `force=true` (real Ember spend), warm = cache hits. Concurrency 8, single localhost API (2 workers).
+Per-example compiles (single-shot extraction, temp 0) and the full batch run. Reproduce any row with `scripts/compile_itinerary.py` / `scripts/run_batch_benchmark.py --n 100 --confirm-full` (full runs refuse without the flag, and abort if they'd breach the $10 budget).
+
+| Input | In / Out tokens | Cost | Latency | Cache |
+|---|---|---|---|---|
+| Poland narrative (395 chars) | 407 / 8,712 | $0.0044 | 19.3s | miss |
+| Poland final (specificity rules) | 473 / 4,520 | $0.0023 | 9.6s | miss |
+| Costa Rica vendor PDF, native | 24,014 / 6,743 | $0.0058 | n/a | miss |
+| Costa Rica vendor PDF, PII-gated extracted text | 3,003 / 5,301 | $0.0030 | 11.0s | miss |
+| Mérida Kayak export (1,857 chars) | 1,094 / 3,391 | $0.0018 | 6.1s | miss |
+| Benchmark cold (100 rich blurbs, mean 120 words) | 66,908 / 636,153 | $0.3248 total ($0.0032/trip) | 192s wall | 100/100 ok |
+| Benchmark warm (cached) | — | $0 | 0.1s wall (1,195 trips/sec) | 100/100 |
+
+Schema conformance: 100/100 on both the fixtures and the 100-trip batch. Output tokens dominate (Ember reasons heavily) — the unit-economics lever is reasoning, not input size.
+
+## Scale benchmark (measured Nov 26, 100 trips, rich corpus v2)
+
+Corpus: 100 blurbs from 10 hand-written rich seeds x 10 seeded typo/chatter/trim variants (`data/benchmark_corpus/seeds/`, seed 11) — messy narratives, booking exports, airline emails, hotel quotes, forum posts, chat logs, day-by-days, brochures, group threads, bleisure (mean 120 words; two seeds carry clearly-fake PII to exercise redaction). Cold = `force=true` (real Ember spend), warm = cache hits. Concurrency 8, single localhost API worker.
 
 | Metric | Result |
 |---|---|
 | Itineraries (cold, uncached) | 100/100 ok |
-| Wall-clock, cold | 109.0s (concurrency=8) |
-| Wall-clock, warm (cached) | 0.1s → 1092 trips/sec |
-| Input tokens, cold | 43,235 |
-| Output tokens, cold | 376,282 (Ember reasons heavily — completion dominates) |
-| API cost, cold total | $0.1925 |
-| Cost per trip | $0.001925 |
+| Wall-clock, cold | 192.3s (concurrency=8) |
+| Wall-clock, warm (cached) | 0.1s → 1,195 trips/sec |
+| Input tokens, cold | 66,908 |
+| Output tokens, cold | 636,153 (Ember reasons heavily — completion dominates) |
+| API cost, cold total | $0.3248 |
+| Cost per trip | $0.003248 |
 | Schema conformance | 100/100 (100%) |
-| Median compile latency | 8089 ms |
+| Median compile latency | 13504 ms |
 
 Probe tiers (live Overpass, midday): Poland 4 area / 1 exact (Manufaktura, country-scoped) / 1 centroid; Costa Rica 2 area / 8 centroid (congestion-driven — the fallback chain held, zero crashes). Raw: `telemetry/benchmark-last.json`.
 
@@ -138,7 +214,7 @@ Prior work: [Vegrún](https://github.com/iolaire) — multi-modal mapping platfo
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Geographic data: airports from OurAirports (public domain); city coordinates include GeoNames data (https://www.geonames.org, CC-BY 4.0); venue lookups use Overture Maps Places (https://overturemaps.org, CDL), extracted on demand and never committed. See [data/README.md](data/README.md).
 
 ## Privacy (local pre-pass, $0)
 

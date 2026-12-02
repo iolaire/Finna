@@ -158,5 +158,21 @@
  "Washington, D.C.": {
   "lon": -77.0369,
   "lat": 38.9072
+ },
+ "San Miguel de Allende": {
+  "lon": -100.746,
+  "lat": 20.914
+ },
+ "Miami": {
+  "lon": -80.1918,
+  "lat": 25.7617
+ },
+ "Dallas": {
+  "lon": -96.797,
+  "lat": 32.7767
+ },
+ "Chicago": {
+  "lon": -87.6298,
+  "lat": 41.8781
  }
 }

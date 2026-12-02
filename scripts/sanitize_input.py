@@ -159,9 +159,13 @@ def shift_dates(text, offset_days):
     """Shift absolute calendar dates by offset_days. Returns (shifted, offset)."""
     def _sub(m):
         if m.group(1):  # "Feb 19[, 2026]"
+            if m.group(1).lower() not in _MONTHS:
+                return m.group(0)  # capitalized word + number, not a month (e.g. "Booked 6")
             out = _shift_month_day(m.group(1), m.group(2), m.group(3), offset_days)
             return out if out else m.group(0)
         if m.group(4):  # "19 Feb[ 2026]"
+            if m.group(5).lower() not in _MONTHS:
+                return m.group(0)
             out = _shift_month_day(m.group(5), m.group(4), m.group(6), offset_days)
             if not out:
                 return m.group(0)

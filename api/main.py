@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Query, UploadFile
+from fastapi import FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -34,14 +34,14 @@ MODEL = "muse-ember-1.0"
 
 EXTRACTION_SYSTEM = """You extract travel itineraries into strict JSON. Rules:
 - Canonicalize typos to correct spellings (Ponzan->Poznan, keep diacritics where standard).
-- stays: chronological seq, input_label (verbatim), canonical_city, country code, nights (integer), optional note (generic mentions like murals/dwarves live here, never as pins).
-- legs: seq, from/to canonical cities, mode; if a leg mode is unspecified but the trip already uses one transit mode, continue it as inferred; append " (inferred -- <reason>)" when not explicit in source.
+- stays: chronological seq, input_label (verbatim), canonical_city, country code, nights (integer), optional place (hotel/hostel name as written — airports and transit points are NEVER stays, they belong in legs), optional address (street address verbatim when the source gives one, e.g. check-in lines), optional note (generic mentions like murals/dwarves live here, never as pins).
+- legs: seq, from/to canonical cities, mode; if a leg mode is unspecified, continue the last explicit mode ONLY between same-kind endpoints (city-to-city continues rail/ground, airport-to-airport continues flight) — otherwise use ground transfer (inferred -- mode not specified), never invent flights between cities; append " (inferred -- <reason>)" when not explicit in source.
 - pois: ONLY specifically named places (e.g. Manufaktura). Generic mentions (murals, dwarves, shopping, churches) are NOT pois — fold them into the stay note instead. A named venue maps to itself only, never its contents (no stores inside a mall, no individual murals). NEVER emit coordinates.
 - budget_terms: isolate ALL pricing/commercial/optional-tour mentions here [{label, amount}]. They must NEVER appear in tags or pois.
 - discarded_chatter: opinions and filler verbatim.
 - Output JSON ONLY, exactly this schema, no markdown fences:
 {"trip": {"title": str, "start": str, "end": str, "total_nights": int},
- "stays": [{"seq": int, "input_label": str, "canonical_city": str, "country": str, "nights": int, "note": str}],
+ "stays": [{"seq": int, "input_label": str, "canonical_city": str, "country": str, "nights": int, "place": str, "address": str, "note": str}],
  "legs": [{"seq": int, "from": str, "to": str, "mode": str}],
  "pois": [{"name": str, "city": str, "tags": {}}],
  "budget_terms": [{"label": str, "amount": str}],
@@ -50,9 +50,69 @@ EXTRACTION_SYSTEM = """You extract travel itineraries into strict JSON. Rules:
 
 app = FastAPI(title="Finna compile API", version="0.1.0")
 
+
+def _log_compile(payload, source):
+    try:
+        u = payload.get("usage", {})
+        rec = {
+            "timestamp": time.time(),
+            "source": source,
+            "cache_hit": bool(payload.get("cache_hit")),
+            "cost_usd": payload.get("cost_usd", 0),
+            "latency_ms": payload.get("latency_ms", 0),
+            "stages_ms": payload.get("stages", {}),
+            "prompt_tokens": u.get("prompt_tokens", 0),
+            "completion_tokens": u.get("completion_tokens", 0),
+            "pdf_route": (payload.get("pdf_route") or {}).get("route"),
+            "redactions": payload.get("redactions", {}),
+        }
+        logf = ROOT / "telemetry" / "compiles.jsonl"
+        logf.parent.mkdir(parents=True, exist_ok=True)
+        with open(logf, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+    except Exception:
+        pass
+
 WEB_DIR = ROOT / "web"
-if WEB_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+DEMO_DIR = ROOT / "demo"
+
+
+@app.get("/spend")
+def spend():
+    total = 0.0
+    calls = 0
+    try:
+        import json as _json
+        for line in (ROOT / "telemetry" / "muse_ember_traces.jsonl").read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                total += float(_json.loads(line)["usage"]["estimated_cost_usd"])
+                calls += 1
+            except (KeyError, ValueError, TypeError):
+                continue
+    except FileNotFoundError:
+        pass
+    lats, hits, compiles = [], 0, 0
+    try:
+        for line in (ROOT / "telemetry" / "compiles.jsonl").read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                r = _json.loads(line)
+                compiles += 1
+                if r.get("cache_hit"):
+                    hits += 1
+                elif r.get("latency_ms"):
+                    lats.append(r["latency_ms"])
+            except (KeyError, ValueError, TypeError):
+                continue
+    except FileNotFoundError:
+        pass
+    lats.sort()
+    return {"calls": calls, "spent_usd": round(total, 4), "budget_usd": 10.0, "remaining_usd": round(10.0 - total, 4),
+            "compiles": compiles, "cache_hits": hits,
+            "median_latency_ms": lats[len(lats) // 2] if lats else None}
 
 
 @app.get("/health")
@@ -72,7 +132,10 @@ def _ember_extract(document_text):
 
 def _compile_document(raw_text, source, force=False, date_offset=False, use_presidio=False, pdf_route=None):
     t0 = time.time()
+    stages = {}
+    t_san = time.time()
     clean = sanitizer.sanitize(raw_text, date_offset=date_offset, presidio=use_presidio)
+    stages["sanitize_ms"] = int((time.time() - t_san) * 1000)
     key = cache.cache_key_for(
         json.dumps({"input": clean["sanitized"], "source": source}, sort_keys=True),
         prompt_version=PROMPT_VERSION, model=MODEL,
@@ -83,13 +146,18 @@ def _compile_document(raw_text, source, force=False, date_offset=False, use_pres
             payload = dict(hit["payload"])
             payload["cache_hit"] = True
             payload["latency_ms"] = int((time.time() - t0) * 1000)
+            _log_compile(payload, source)
             return payload
+    t_em = time.time()
     resp = _ember_extract(clean["sanitized"])
+    stages["ember_ms"] = int((time.time() - t_em) * 1000)
     usage = getattr(resp, "usage", None)
     itinerary = json.loads(resp.choices[0].message.content)
     if clean["offset_days"]:
         itinerary = sanitizer.unshift_dates_in_json(itinerary, clean["offset_days"])
+    t_as = time.time()
     blocks = assemble_overpass.assemble(itinerary)
+    stages["assemble_ms"] = int((time.time() - t_as) * 1000)
     invalid = [b["id"] for b in blocks if assemble_overpass.validate_ql(b["overpass_ql"])]
     if invalid:
         return JSONResponse(status_code=422, content={"error": "assembler rejected blocks", "blocks": invalid})
@@ -105,10 +173,15 @@ def _compile_document(raw_text, source, force=False, date_offset=False, use_pres
         "redactions": clean["redactions"],
         "offset_days": clean["offset_days"],
         "pdf_route": pdf_route,
+        "stages": stages,
         "latency_ms": int((time.time() - t0) * 1000),
     }
     cache.put_cached(key, payload)
+    _log_compile(payload, source)
     return payload
+
+
+PROBE_SEM = asyncio.Semaphore(1)  # one Overpass probe at a time, process-wide
 
 
 @app.post("/probe")
@@ -118,8 +191,30 @@ async def probe_endpoint(block: dict):
     if errs:
         return {"id": block.get("id"), "tier": "centroid", "fallback": True,
                 "fallback_reason": "QL parse: " + "; ".join(errs), "elements": 0}
-    els, meta = validator.probe(block.get("overpass_ql", ""))
+    hit = validator.places_tier(block)
+    if hit is not None:
+        return hit
+    async with PROBE_SEM:
+        els, meta = await asyncio.to_thread(validator.probe, block.get("overpass_ql", ""))
     return validator.tier_for(block, els, meta)
+
+
+@app.post("/probe-batch")
+async def probe_batch(request: Request):
+    import validate_overpass as validator
+    blocks = await request.json()
+    async with PROBE_SEM:
+        return await asyncio.to_thread(validator.validate_blocks, blocks)
+
+
+@app.post("/geojson")
+async def geojson(payload: dict):
+    import build_geojson as builder
+    compiled = {"itinerary": payload.get("compiled_itinerary", {})}
+    fc, omitted = builder.build(compiled, payload.get("tiers", []))
+    if omitted:
+        fc["omitted"] = omitted
+    return fc
 
 
 @app.post("/compile")
@@ -181,9 +276,11 @@ def _compile_pdf_native(raw_bytes, filename, force, decision):
             {"type": "file", "file": {"filename": filename, "file_data": "data:application/pdf;base64," + b64}},
         ]},
     ]
+    t_em = time.time()
     resp = tracer_mod.call_muse_ember_with_trace(
         messages, response_format={"type": "json_object"}
     )
+    native_stages = {"ember_ms": int((time.time() - t_em) * 1000), "native_pdf": True}
     itinerary = json.loads(resp.choices[0].message.content)
     blocks = assemble_overpass.assemble(itinerary)
     invalid = [b["id"] for b in blocks if assemble_overpass.validate_ql(b["overpass_ql"])]
@@ -200,6 +297,15 @@ def _compile_pdf_native(raw_bytes, filename, force, decision):
         "redactions": {"note": "native PDF path; text redaction skipped"},
         "offset_days": 0,
         "pdf_route": decision,
+        "stages": native_stages,
     }
     cache.put_cached(key, payload)
+    _log_compile(payload, "pdf-native")
     return payload
+
+
+# Static mounts LAST: "/" would otherwise swallow API routes.
+if DEMO_DIR.exists():
+    app.mount("/demo", StaticFiles(directory=str(DEMO_DIR)), name="demo")
+if WEB_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
