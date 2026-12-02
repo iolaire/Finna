@@ -1,0 +1,7 @@
+node_modules/
+out/
+# Raw screen recordings are large; keep them local
+public/footage/*
+!public/footage/.gitkeep
+work/
+versions/*/*.mp4

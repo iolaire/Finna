@@ -1,0 +1,92 @@
+FINA is a zero-bloat travel itinerary compiler that transforms free-form conversational trip
+narratives into structured, chronologically-sequenced OpenStreetMap overpass queries and GeoJSON layers.
+By using Muse Ember as a single-shot extraction engine, it discards conversational chatter
+to isolate routes, transit modes, and points of information, turning messy memories into
+interactive spatula map features for the fraction of a cent per trip.
+The best example of this is to show how a travel itinerary marketed to you can be
+converted into specific routes so you can review it and think about it.
+In this example, I'm going to show you a travelzoo email from today. There are various hotel offers,
+there are some trips, including an Egypt trip and a China trip that I might be interested in,
+and I don't know a lot about China, so what I'm going to do is find that China deal, hopefully,
+and paste it over into my FINA visualization tool and show you how the API returns the actual China
+trip. I'm just going to select all. It's 13 nights and somewhere in this document it tells us where
+we're going. Beijing, I can't even pronounce this correctly, Xing, Shanghai, and a couple extra
+cities. So where is that? And again, I just select it all and copied it. I'm going to go into my
+FINA UI tool that is made just to sort of illustrate the actual API calls that are part of this
+hackathon entry. Paste that in. You'll see it's just a bunch of marketing copy. Nothing very
+useful to me text-wise, but FINA is going to send this out to Muse Ember and come up with a
+set of locations and really tell me where it's at so I can visualize it and figure out if I'm
+interested in the trip. Ember's working fairly quickly here. Since this is just a text entry,
+it sends the text over. If it was an image, it might do some pre-processing just to lower the
+image size so we use less tokens on the Ember side, but it's already back. It's routed out
+this trip in China just to sort of visualize what the end point's coming back and we can view what
+the end point actually returned. It discarded a bunch of chatter there and it returned itinerary
+showing Beijing. This is all JSON or Overpass formatted data so we can pass it over the map
+and actually render it. It kept the nine stays at ten legs. It named two points of information
+which is like a city park here and then in Beijing something that we viewed the Forbidden City.
+It only cost us four tenths of a cent and it returned in 16 milliseconds which is actually
+a little bit long but you know that's okay. It returned it quickly and so the whole point
+of using Ember and creating this AI infrastructure is we could then pass over the information
+to in this example a mapping product and it gets it in the data format that
+applications understand and it was fairly quick and exceedingly cheap.
+We have some other demos and I'm just going to paste over this Egypt tour that I mentioned
+earlier. Again, I copied it so I can just paste it in and you know it's an airfare from New York
+to Cairo, Cairo three nights, a couple nights other places, and a Nile cruise with some guided tours
+and a pretty good offer here for $999 out of New York. So again we could just paste that in
+and I've already run this so there's a chance it could come back cashed.
+It's actually still running the previous one. It's doing some probing of the locations to better
+better return it to the map but the Ember part is already done so I'm just going to refresh this,
+paste it in, and compile the trip. So this was cached so it came back pretty well instantaneous.
+You see the New York flight and then we can zoom in to the actual parsed out data
+for the for the Egypt component. You know it goes to Kamumba when you're when you're
+near Ashwan and then in Luxor there's various points of entry, Temple, Karnak Temple. Obviously
+in Cairo there's a lot of points of interest that it brings us to. But this is just all parsing out
+quickly leveraging Metas Muse Ember and showing how quickly it works. So how was this built?
+It was built with using the Muse Ember API
+and I'm just going to show you a visual here really quickly of how that worked.
+In our diagram here it allows inputs of spoken narratives. I did a spoken example,
+parses it well. You could do a screenshot or a jpeg. You could use the text which I've been
+using in my examples or for example a vendor quote. So I downloaded some pdfs of Exotica
+trips with prices and all the optional excursions and we send that over. There's a little bit of
+media prep and that's just to keep the token used down if we have huge pdfs or images.
+Also a sanitization and there's a step to sanitize the input. So for example if I take
+paste over data from a kayak trip that has confirmation numbers and people's names
+it'll extract that locally so the private information is removed before we send it over to
+Muse Ember. We check for a cache so we don't want to send repeatedly values we've already
+extracted. So in that example the Nile trip came back very quick. So it sends one. If that's not
+a cache hit it sends it over to Muse Ember one extraction call and it returns a JSON output.
+So that gives us our stops and sort of our points of interest and other information.
+I went ahead and you know for this visualization we wanted to show it on maps so we need to make
+sure that we're actually returning a location which is 100% textual in a framework from Muse
+Ember because we don't want to be outputting latitude and longitudes that might not be accurate
+so we actually want to use our mapping frameworks for that. So that would be downstream but we do
+allow a step where if we take those names back for example St. Louis as a stop it might be St.
+Louis Missouri it might be other St. Louises around the world. We have another step to send
+that back to Muse Ember with the cities that we've already identified to make sure that we get the
+actual you know St. Louis Missouri result if that's what we want. And then we have more steps
+in this demo just to actually render it what we saw previously in the maps and that's really
+to illustrate for this hackathon entry how how it works but the really the core of the hackathon
+entry is it's send it over to to meta Muse Ember endpoint and it's returned the points of interest
+or the actual cities that we're at and some information like you know the description of
+its pristine red city coastal city and the legs you know New York to Cairo a flight
+Cairo to Luxor is a drowned probably ground transportation they don't actually say what it is
+somewhere in here there's a Nile Nile cruise but they can't describe it they can't figure out which
+is the Nile's cruise from the text we sent it but you know Cairo to New York back is a flight
+and then the points of interest the various temples we visit etc and that's all Muse Ember
+extracting this data for not even pennies on the dollar but you know half a penny to extract this
+complex travel route and get it into a data format that we can then pass over to another product
+as we we integrate this framework so in my case I have a product Vagrun that is multimodal mapping
+so for example I wanted to build a map a river cruise and show the various stops and actual
+transit through the rivers on the map so I'm going to take what I built for this hackathon
+and which is completely new code and pass it over and integrate it into an existing product I already
+have that is not shared code with this and it'll be able to allow a user to take free form text
+just paste it in and see how how these routes happen you know edit the route as sort of like
+each stop on the map we can just take a generic entry and and paste it over from the cruise
+website or in this case paste it over from travel zoo or trip to go etc and get really structured
+data that we can use in that in the mapping product Vagrun ourselves so that's the product
+Metamuse was ember was great it was quite affordable and it was fun to work with
+and it's great for these sorts of just data processing steps where we want to send it some
+really messy data it could be images videos text audio etc and get structured data back
+to use in another product so I just built a nice little api interface that allows us to
+do a little pre-processing on this data and get a great result back from Metamuse ember and
+pass that into whatever we want so I imagine other people could use it for their own projects as well
