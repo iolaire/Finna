@@ -22,9 +22,10 @@ TOOL_NAME = "choose_candidates"
 
 SYSTEM = (
     "You resolve ambiguous place names for a trip map. For each item you are given what the traveler "
-    "wrote, the rest of the trip, and a short list of candidate places already found in a gazetteer. "
+    "wrote, the rest of the trip (trip_stops with countries, and trip_pois, the named places the traveler "
+    "mentioned), and a short list of candidate places already found in a gazetteer. "
     "Call choose_candidates once with one choice per item. Pick the candidate the traveler most "
-    "plausibly meant given the other cities on the trip, the country hint and any note. Use "
+    "plausibly meant given the other stops, the named places on the trip, the country hint and any note. Use "
     "candidate \"none\" when no candidate is plausible. Never invent a candidate, never output "
     "coordinates. Your entire answer must be that single tool call, with no other text."
 )

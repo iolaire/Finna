@@ -1,17 +1,17 @@
 {
  "summary": {
-  "cases": 18,
-  "ambiguous": 13,
-  "truth_offered": 12,
+  "cases": 21,
+  "ambiguous": 16,
+  "truth_offered": 15,
   "first_correct": 1,
   "nearest_correct": 10,
-  "ember_correct": 12,
+  "ember_correct": 15,
   "ember_none": 1,
-  "calls": 13,
-  "in_tokens": 11829,
-  "out_tokens": 1400,
-  "cost_usd": 0.001883,
-  "cost_per_call_usd": 0.000145
+  "calls": 16,
+  "in_tokens": 15304,
+  "out_tokens": 1680,
+  "cost_usd": 0.00237,
+  "cost_per_call_usd": 0.000148
  },
  "rows": [
   {
@@ -180,6 +180,39 @@
    "nearest_ok": false,
    "ember_pick": null,
    "ember_ok": false,
+   "invalid": 0
+  },
+  {
+   "case": "Springfield, Illinois (POI is the clue)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": false,
+   "ember_pick": "c3",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Portland, Maine (POI is the clue)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": false,
+   "ember_pick": "c2",
+   "ember_ok": true,
+   "invalid": 0
+  },
+  {
+   "case": "Columbia, Missouri (POI is the clue)",
+   "ambiguous": true,
+   "candidates": 5,
+   "truth_offered": true,
+   "first_ok": false,
+   "nearest_ok": false,
+   "ember_pick": "c2",
+   "ember_ok": true,
    "invalid": 0
   }
  ]

@@ -1,12 +1,18 @@
 # Finna — zero-bloat travel itinerary compiler
 
 > Muse Ember Hackathon entry (Cerebral Valley, Nov 23 – Dec 2, 2026). Solo, open-source, built on Muse Ember for under $10.
+> **Scale result:** 100 trips compiled for $0.32 total ($0.0032 per trip), 100/100 schema-conformant. Total traced spend for the whole build: about $1.02 of the $10 budget.
 
 **Finna is a zero-bloat travel itinerary compiler that transforms freeform, conversational trip narratives into structured, chronologically sequenced OpenStreetMap Overpass queries and GeoJSON layers.** By using Muse Ember as a single-shot extraction and canonicalization engine, it discards conversational chatter to isolate routes, transit modes, and POIs, turning messy memories into interactive spatial map features for fractions of a cent per trip.
 
 Example input (messy memory): *"Our September Poland trip was three nights in Warsaw, then we took a train to Lodz for a night for the murals nad the Manufaktura shopping center which was a bit of a letdown as it was like a US shopping center, then we proceeded to Ponzan for two nights, and then on to Warclaw for three nights where we enjoyed hunting the dwarves and ended in Krakow for three nights before flying home to DC."*
 
 Finna output: chronologically sequenced stays (Warsaw 3n → Łódź 1n → Poznań 2n → Wrocław 3n → Kraków 3n), train legs between each, POIs (Łódź murals, Manufaktura, Wrocław dwarves) canonicalized from typos — as strict, validated Overpass queries + GeoJSON filters.
+
+## *How this was built.
+
+The code in this repository was written with Muse Spark 1.3 (Contributor mode) in the DeepSeek harness, and in Kiro IDE with the model setting on Auto. The project was designed so that every Muse Ember API call on the information-processing side (extraction, the optional disambiguation step, and the benchmarks) stays within the $10 Muse Ember budget. Each call is traced in `telemetry/muse_ember_traces.jsonl`, and the whole build used about $1.02 across 474 traced calls.
+
 
 ## Who this is for
 
@@ -26,12 +32,24 @@ Finna is designed as a front door for Vegrún. A user pastes a messy river cruis
 
 The handoff format is the GeoJSON/GPX export below. The Vegrún integration is future work and is not part of this submission. Finna's own legs are straight lines between city centroids, and water routing is what Vegrún would add.
 
+## Built for the Meta ecosystem
+Finna pairs Muse Ember with Meta-backed open geospatial data:
+- **One Ember call, several input types.** Text, vendor PDFs, audio narration and screenshots go through the same strict schema in a single turn.
+- **Overture Maps Places.** Named venues are looked up in local Overture Maps Places boxes (Overture Maps Foundation, whose founding members include Meta; CDL licence) before any Overpass probe. Ember never produces a coordinate, so the pins come from Overture, GeoNames, OurAirports or OpenStreetMap, each with a provenance badge.
+- **Reasoning control per input type.** Reasoning is about 95% of output tokens, so Finna sets effort by task: `FINNA_AUDIO_EFFORT=medium` (same legs and stays, $0.0053 to $0.0018 on the measured narration) and `FINNA_IMAGE_EFFORT=max` for unlabeled map screenshots (`medium` saves about 35% but found Johannesburg 2 of 3 times instead of 3 of 3).
+## Muse Ember behaviors we measured
+| Behavior | Observed | What Finna does |
+|---|---|---|
+| Reasoning dominates cost | About 95% of completion tokens are reasoning. | Effort set per input type (above). Bounded disambiguation picks run cheaply, about $0.000148 per call (minimal reasoning). |
+| Native PDF tokens | Costa Rica quote (8 pages): 23,699 input tokens native vs 2,628 as extracted text (~9x). | Router sends native PDF when it fits the budget. Batch mode forces local text extraction (~89% fewer input tokens). |
+| Tool choice | `tool_choice` accepts only `"auto"`. `"required"` and named tools return HTTP 400. | The prompt makes the tool call the only valid answer. A reply with no tool call counts as no picks. |
+| Coordinates | Models can produce plausible but wrong lat/lon pairs. | Ember returns names only. Local gazetteers and Overpass attach coordinates afterward, and `scripts/test_boundary.py` enforces the split. |
 ## Why Ember
 
 Two hackathon themes, both fit:
 
 - **Cheap Enough to Run on Everything** — Ember is $0.10/1M in, $0.50/1M out below 200k context ($0.30 / $1.50 above; cached input $0.004 / $0.012). One compile costs a fraction of a cent, so thousands of real queries stay in budget.
-- **Beyond Text, Under Budget** — route text, GPX, photos, and map context go in; strict structured actions come out.
+- **Beyond Text, Under Budget** — messy text, vendor PDFs, itinerary screenshots and spoken narrations go in through one strict schema; validated GeoJSON and GPX come out.
 
 PDF path (efficiency, MEASURED Nov 25): *Finna supports native PDF upload via Ember's document API, but includes a local text extractor that cuts input tokens by ~89% for high-volume batch processing.* Costa Rica quote (90KB, 8pp): extracted text = 2,628 tokens vs native PDF = 23,699 input tokens (~9x). Router sends native when the estimate fits the 150k budget (demo lead showcases the native document path); batch mode forces extracted text.
 
@@ -39,10 +57,13 @@ Technique learnings from Vegrún (no reused code — all Finna code is new work 
 
 ## How it works
 
-1. User pastes a messy trip narrative (typos, chatter, opinions included).
-2. Muse Ember single-shot call extracts + canonicalizes: chronologically sequenced stays, transit legs, OSM tags, POIs, output schema — discarding chatter.
-3. Local validator checks Overpass QL + GeoJSON before rendering — invalid output never hits the map.
-4. One FastAPI service (`localhost:8000`) serves both `POST /compile` and the static MapLibre page — no Flask, no second port, no CORS. Every call is traced with tokens + $ cost.
+1. The user pastes a messy trip narrative (typos, chatter, opinions included), or uploads a vendor PDF, an itinerary screenshot, or a spoken narration.
+2. A local pre-pass ($0) redacts PII, optionally shifts dates (Private mode), picks native vs extracted-text for PDFs, and shrinks images and audio.
+3. Muse Ember makes **one** extraction call: chronologically sequenced stays, transit legs, POIs, budget terms, and discarded chatter, in a strict schema with no coordinates. Identical inputs are served from a content-hash cache at $0.
+4. Deterministic local code assembles the Overpass QL and validates it before anything is probed or drawn. Invalid output never reaches the map.
+5. Optional, off by default: when a place name matches several towns, one extra small Ember call picks among local candidates (see [bounded disambiguation](#optional-bounded-disambiguation-tool-calling-off-by-default)).
+6. Local resolvers and Overpass attach coordinates, each with a provenance badge. The result draws on the map and downloads as GeoJSON or GPX.
+7. One FastAPI service (`localhost:8000`) serves both the API and the static MapLibre page: no Flask, no second port, no CORS. Every Ember call is traced with tokens and dollars.
 
 ## Exports: GeoJSON and GPX (deterministic, $0, no Ember)
 Exports are the last step of the **renderer**, not the Ember core. Ember never sees or produces a coordinate. Coordinates come from local lookups (curated centroids, OurAirports, city data, Overture boxes) or validated Overpass probes, and they are attached after Ember has returned its itinerary JSON. Keeping coordinates out of Ember removes coordinate hallucination as a failure mode.
@@ -73,18 +94,23 @@ flowchart TD
     subgraph IN["Input"]
         T["messy text<br/>typos, chatter, opinions"]
         P["vendor PDF<br/>quotes, bookings"]
+        IMG["screenshot<br/>PNG, JPEG, WebP"]
+        AUD["spoken narration<br/>MP3, WAV, M4A, more"]
     end
     subgraph CORE["Ember core — the hackathon entry"]
         S["sanitize (local, $0)<br/>redact PII, Private-mode dates"]
         R{"PDF router<br/>native or extracted?"}
+        MP["media prep (local, $0)<br/>shrink image, trim audio silence"]
         C{"cache hit?"}
-        E["Muse Ember<br/>ONE extraction call<br/>temp 0, json_object"]
-        J["strict itinerary JSON<br/>stays, legs, named POIs, budget_terms"]
+        E["Muse Ember<br/>ONE extraction call<br/>temp 0, json_object<br/>effort set per input type"]
+        J["strict itinerary JSON<br/>stays, legs, named POIs, budget_terms<br/>no coordinates"]
+        D["optional: disambiguate<br/>Muse Ember, 1 extra tool call<br/>picks candidate ids, never coordinates"]
     end
     subgraph RENDER["Deterministic renderer — $0, no tokens"]
         A["assemble QL<br/>templates only, Ember never writes syntax"]
-        PR["resolve + probe<br/>local venues, airports, cities, Overpass"]
-        G["GeoJSON + badges<br/>fallback, inferred, source"]
+        PR["resolve + probe<br/>curated, airports, cities, GeoNames,<br/>Overture venues, then Overpass"]
+        G["GeoJSON + provenance badges<br/>exact, area, centroid, fallback"]
+        X["export<br/>GeoJSON, GPX 1.1"]
         M["MapLibre map<br/>instant local pins, live upgrades"]
     end
     TEL[("telemetry<br/>tokens, $, cache_hit")]
@@ -92,15 +118,22 @@ flowchart TD
     P --> R
     R -->|"native, fits tier"| E
     R -->|"extracted text"| S
+    IMG --> MP
+    AUD --> MP
+    MP --> C
     S --> C
     C -->|"hit — $0, no trace"| J
     C -->|"miss — exactly 1 call"| E
     E --> J
     J --> A
+    J -.->|"checkbox, off by default"| D
+    D -.->|"picks (ids only)"| PR
     A --> PR
     PR --> G
+    G --> X
     G --> M
     E -.-> TEL
+    D -.-> TEL
 ```
 
 ## Repo layout
@@ -112,7 +145,7 @@ Finna/
 ├── "Muse Ember Hackathon Notes.txt"  # original pitch + background
 ├── docs/rules/                   # hackathon rules (PDF + searchable .md)
 ├── api/main.py                   # FastAPI: POST /compile, /probe, /probe-batch, /geojson, /gpx, /disambiguate, /spend + static map
-├── web/                          # static MapLibre UI (paste + PDF upload, stepper, JSON inspector, spend bar)
+├── web/                          # static MapLibre UI (paste, PDF/screenshot/audio upload, stepper, JSON inspector, GeoJSON/GPX download, disambiguation checkbox, spend bar)
 ├── scripts/
 │   ├── openai-with-trace.py      # Ember wrapper: tiered pricing + telemetry trace (tokens, $, latency_ms)
 │   ├── sanitize_input.py         # local PII pre-pass + Private-mode dates (+ optional Presidio names)
@@ -131,6 +164,8 @@ Finna/
 │   ├── test_images.py            # image submission tests (offline + --live)
 │   ├── test_audio.py             # audio submission tests (offline + --live)
 │   ├── test_gpx.py               # round-trip check: GeoJSON -> GPX -> parse (counts, order, coords)
+│   ├── test_disambiguate.py      # offline checks for the opt-in step, model stubbed (1 call, no coordinates, bad ids dropped)
+│   ├── measure_disambiguation.py # live measurement vs two $0 baselines (writes telemetry/disambiguation-last.json)
 │   ├── compile_itinerary.py      # thin CLI client for tests
 │   ├── score-entry.py            # builds IDE-ready scoring prompt (no API calls)
 │   ├── run_batch_benchmark.py    # Scale benchmark (smoke default; --n 100 needs --confirm-full)
@@ -139,17 +174,20 @@ Finna/
 ├── prompts/
 │   └── hackathon-scoring-prompt.md  # paste into your IDE to self-score vs. rubric
 ├── data/                         # centroids.json (curated) + airports/cities (open data) — see data/README.md
+├── examples/                     # trip fixtures (text, PDF), plus images/ and audio/ inputs
+├── requirements.txt              # every Python dependency (ffmpeg is a separate binary)
 ├── demo/                         # committed pre-rendered maps (video source + seeded UI demos)
 ├── docs/                         # ember-core.md (the contract), ember-notes.md, devlog.md, rules/
 └── telemetry/
     ├── muse_ember_traces.jsonl   # proof-of-usage trace (tokens, $, latency_ms per call)
     ├── compiles.jsonl            # per-compile history (latency, stages, cache hits, routes)
     ├── benchmark-last.json       # milestone 100-trip results (smoke writes benchmark-smoke.json)
+    ├── disambiguation-last.json  # live disambiguation measurement (16 cases, 3 methods)
     └── score-prompt-*.md         # filled scoring prompts (local only, git-ignored)
 ```
 
 ## Optional: bounded disambiguation (tool calling, off by default)
-The compile stays single-shot. When the local resolver cannot settle a place alone, `POST /disambiguate` makes **one** extra, small Ember call that picks among candidates the local gazetteer already found. It never produces coordinates, so the "no coordinates from Ember" guarantee holds. Full contract: [docs/ember-core.md](docs/ember-core.md).
+The compile stays single-shot. When the local resolver cannot settle a place alone, `POST /disambiguate` makes **one** extra, small Ember call that picks among candidates the local gazetteer already found. It never produces coordinates, so the "no coordinates from Ember" guarantee holds. When one same-name town is at least 20 times larger than the next (Austin, Texas; St. Louis, Missouri), a free local rule settles it by population and no call is made. Full contract: [docs/ember-core.md](docs/ember-core.md).
 
 | Piece | File |
 |---|---|
@@ -159,22 +197,24 @@ The compile stays single-shot. When the local resolver cannot settle a place alo
 | Offline checks with a stubbed model: bounded to 1 call and 8 items, no coordinates sent, bad ids dropped, no-picks output identical | `scripts/test_disambiguate.py` |
 | Live measurement | `scripts/measure_disambiguation.py` → `telemetry/disambiguation-last.json` |
 
-Measured (Dec 2, 13 hand-written trips where one stay name is shared by several towns, right answer known, a pick counts as correct within 60 km):
+Ember is given the traveler's wording and note, every other stop on the trip with its country, every named POI the traveler mentioned, and per candidate its region, population and distance to the nearest other stop. It is never given a coordinate.
+
+Measured (Dec 2, 16 hand-written trips where one stay name is shared by several towns, right answer known, a pick counts as correct within 60 km; 13 have other stops to measure distance from, 3 have a single stop and a named place as the only clue):
 
 | Method | Correct | Cost |
 |---|---|---|
-| Today's resolver, no step | 1 / 13 | $0 |
-| Nearest-to-the-other-stops heuristic, no model | 10 / 13 | $0 |
-| **Ember tool-call pick** | **12 / 13** | **$0.0019 total, $0.000145 per call** (11,829 in / 1,400 out tokens) |
+| Today's resolver, no step | 1 / 16 | $0 |
+| Nearest-to-the-other-stops heuristic, no model | 10 / 16 (0 / 3 when the only clue is a named place) | $0 |
+| **Ember tool-call pick** | **15 / 16** (3 / 3 on the named-place cases) | **$0.0024 total, $0.000148 per call** (15,304 in / 1,680 out tokens) |
 
-The one miss was a trip where the right town was not in the candidate list. Ember answered `none` instead of guessing, so that pin kept its normal fallback badge. The pick was correct in every case where the right town was offered. On the 168 compiles in the local cache the extractor filled in `country` for 445 of 446 stays, and 20 stays (4.5%) were still ambiguous, mostly same-country duplicates such as San José and Austin, so the step usually has nothing to do.
+The one miss was a trip where the right town was not in the candidate list. Ember answered `none` instead of guessing, so that pin kept its normal fallback badge. The pick was correct in every case where the right town was offered, including Lincoln Presidential Library for Springfield (Illinois), Portland Head Light for Portland (Maine) and the Mizzou campus for Columbia (Missouri). On the 168 compiles in the local cache the extractor filled in `country` for 445 of 446 stays, and 20 stays (4.5%) were still ambiguous, mostly same-country duplicates such as San José and Austin, so the step usually has nothing to do.
 
-Caveats, stated plainly: these cases carry no text clue such as "Portland, ME", which favors the free heuristic, and the heuristic alone already beats today's resolver. The model's added value is on cases the distance rule cannot settle (Birmingham, San José above) and on named POIs, where a live batch of 8 Kyoto, Tokyo, Sintra and Denver items picked sensibly and answered `none` for "Shinjuku" (a district) and "Fushimi Inari" (only a sub-shrine offered). That POI run was one call (2,204 in / 442 out) judged by eye, not scored. Ember accepts `tool_choice: "auto"` only (named and `required` fail with HTTP 400), so the prompt makes the tool the only answer and a reply without a tool call counts as no picks. 
+Caveats, stated plainly: these cases carry no text clue such as "Portland, ME", which favors the free heuristic, and the heuristic alone already beats today's resolver. The model's added value is on cases the distance rule cannot settle (Birmingham, San José above) and on named POIs, where a live batch of 8 Kyoto, Tokyo, Sintra and Denver items picked sensibly and answered `none` for "Shinjuku" (a district) and "Fushimi Inari" (only a sub-shrine offered). That POI run was one call (2,204 in / 442 out) judged by eye, not scored. Ember accepts `tool_choice: "auto"` only (named and `required` fail with HTTP 400), so the prompt makes the tool the only answer and a reply without a tool call counts as no picks.
 In the web UI it is the checkbox **Resolve ambiguous places (1 extra Ember call, off by default)**. When checked, the panel lists each decision (`Portland → Portland (ME, US) [5 candidates]`), the extra cost, and whether it came from cache, and picked pins get a "chosen by Ember among local candidates" badge. Example from a live browser run (`docs/ui-disambiguation-check.png`): "two nights in Boston, drove up the coast to Portland, then Bar Harbor". Without the step, Portland resolves to Portland, Tennessee (the largest same-name match the local resolver finds first); with it, one call for $0.000148 picks Portland, Maine.
 
 ## Web UI
 
-`uvicorn api.main:app --port 8000` → http://localhost:8000: paste a narrative or upload a vendor PDF, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. The spend bar shows this-session and all-time totals against the $10 budget.
+`.venv/bin/uvicorn api.main:app --port 8000` (or activate the venv first, see Setup) → http://localhost:8000: paste a narrative or upload a vendor PDF, screenshot or audio narration, watch the pipeline stepper (Sanitize → Ember → Probe → Render) track the real request boundaries, inspect the cleaned Ember JSON vs discarded chatter, and explore sequenced layers with provenance popups (fallback/inferred badges, pin sources). Seeded Poland + Costa Rica demos render instantly from `demo/*.geojson`; live compiles draw local pins first, then upgrade them as server-side Overpass probes (one at a time, cached) return. Download the result as GeoJSON or GPX, and tick **Resolve ambiguous places** to turn on the extra disambiguation call. The spend bar shows this-session and all-time totals against the $10 budget.
 
 ### Screenshot and audio input
 Upload or paste (Cmd/Ctrl+V) a screenshot, or upload a spoken trip narration. Files are identified by their first bytes (never the filename), shrunk locally, then sent to Muse Ember in one call with the same strict schema. Ember still returns no coordinates, prices go to `budget_terms`, and unspoken or unshown durations get `nights: 0`.
@@ -201,6 +241,7 @@ cp .env.example .env                   # then put your key in .env, never commit
 python scripts/fetch_geo_data.py       # one-time, ~14 MB: GeoNames offline gazetteer (also auto-fetched on first use)
 uvicorn api.main:app --port 8000       # http://localhost:8000
 ```
+> `uvicorn: command not found` means the venv is not active. Run `source .venv/bin/activate` first, or call `.venv/bin/uvicorn api.main:app --port 8000` directly.
 > Sandboxed macs: if `uv` complains about its cache, run with `UV_CACHE_DIR=/tmp/uv-cache-finna uv venv` / `UV_CACHE_DIR=/tmp/uv-cache-finna uv pip install -r requirements.txt`.
 The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hackathon` in `.env` → `MODEL_API_KEY` in `.env`. It supports both `KEY=value` and `KEY: value` lines.
 
@@ -216,7 +257,7 @@ The tracer reads the key in this order: `MODEL_API_KEY` env → `muse-ember-hack
 | Audio fixture | `examples/audio/` (checked in, 316 KB MP3) | `test_audio.py` also synthesizes one with macOS `say`; pass your own with `--audio FILE` |
 | Benchmark corpus variants | `data/benchmark_corpus/` | `python scripts/make_benchmark_corpus.py` (already committed) |
 
-Run the checks: `python scripts/test_boundary.py`, `python scripts/test_gpx.py`, `python scripts/test_geonames.py`, `python scripts/test_images.py` (add `--live` for the 5 real Ember calls, about $0.012), `python scripts/test_audio.py` (add `--live`, under a cent).
+Run the checks: `python scripts/test_boundary.py`, `python scripts/test_gpx.py`, `python scripts/test_disambiguate.py`, `python scripts/test_geonames.py`, `python scripts/test_images.py` (add `--live` for the 5 real Ember calls, about $0.012), `python scripts/test_audio.py` (add `--live`, under a cent).
 Geographic data sources and licences: [data/README.md](data/README.md).
 ## Usage
 
@@ -305,8 +346,14 @@ Probe tiers (live Overpass, midday): Poland 4 area / 1 exact (Manufaktura, count
 - [`examples/costa-rica-quote.md`](examples/costa-rica-quote.md) (+ [`costa-rica-quote.pdf`](examples/costa-rica-quote.pdf)) — Exoticca Costa Rica 8-day quote #24571322: vendor PDF → flights, hotels, included vs. 12 priced optionals, budget terms, Overpass QL + GeoJSON.
 
 ## Status
-
-Early build — compiler core + traced Ember wrapper + scoring harness are in; Overpass validation loop and demo video are next before Dec 2, 9PM ET.
+- [x] Compile API: FastAPI single-call extraction, PII sanitizer, deterministic Overpass QL assembly and validation.
+- [x] Scale benchmark: 100 trips, $0.0032 per trip, 100/100 schema conformance.
+- [x] Inputs: text narratives, vendor PDFs, audio narration, screenshots.
+- [x] Exports: GeoJSON and GPX 1.1 with provenance badges.
+- [x] Optional bounded disambiguation (tool calling, off by default): 15/16 correct on the measured cases for $0.0024.
+- [x] Web UI: static MapLibre page served by FastAPI, with a live spend bar.
+- [x] Trace: `telemetry/muse_ember_traces.jsonl` logs every Ember call (about $1.02 of the $10 budget, 474 traced calls).
+- [ ] 3-minute demo video and Usage page screenshot (see the submission checklist).
 
 Prior work: [Vegrún](https://vegrún.com) — multi-modal mapping platform (Python/Flask, React, MapLibre, PMTiles) that informed Finna's validation-loop design. Finna itself is new hackathon work.
 

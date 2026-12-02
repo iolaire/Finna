@@ -42,6 +42,10 @@ CASES = [
     ("Valencia, Venezuela (no country)", [("Caracas", "VE"), ("Valencia", ""), ("Maracaibo", "VE")], 1, False, [-68.00, 10.16]),
     ("Santiago, Chile (no country)", [("Valparaiso", "CL"), ("Santiago", ""), ("Puerto Montt", "CL")], 1, False, [-70.65, -33.45]),
     ("Santa Cruz, Bolivia (no country)", [("La Paz", "BO"), ("Santa Cruz", ""), ("Sucre", "BO")], 1, False, [-63.18, -17.78]),
+    # the only clue is a named place: no other stops to measure distance from
+    ("Springfield, Illinois (POI is the clue)", [("Springfield", "US")], 0, True, [-89.65, 39.80], [("Lincoln Presidential Library", "Springfield")]),
+    ("Portland, Maine (POI is the clue)", [("Portland", "US")], 0, True, [-70.26, 43.66], [("Portland Head Light", "Portland")]),
+    ("Columbia, Missouri (POI is the clue)", [("Columbia", "US")], 0, True, [-92.33, 38.95], [("Mizzou campus", "Columbia")]),
 ]
 
 
@@ -77,8 +81,10 @@ def main():
     if not dry and 10.0 - spent() < 0.50:
         sys.exit("refusing: under $0.50 of budget left")
     rows, tot_cost, tot_in, tot_out, calls = [], 0.0, 0, 0, 0
-    for name, stops, amb_idx, _given, truth in CASES:
+    for case in CASES:
+        name, stops, amb_idx, _given, truth = case[:5]
         it = itinerary(stops, amb_idx)
+        it["pois"] = [{"name": n, "city": c} for n, c in (case[5] if len(case) > 5 else [])]
         items, private = ambiguity.find(it)
         row = {"case": name, "ambiguous": bool(items)}
         if not items:

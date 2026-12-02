@@ -17,13 +17,27 @@ MAX_ITEMS = 8
 MAX_CANDIDATES = 5
 
 
-def _trip_context(itinerary):
-    cities = []
+MAX_CONTEXT = 12
+
+
+def _trip_stops(itinerary):
+    """The other stops on the trip, in order, with the country when known (names only, never coordinates)."""
+    out, seen = [], set()
     for s in itinerary.get("stays", []) or []:
         c = s.get("canonical_city")
-        if c and c not in cities:
-            cities.append(c)
-    return cities[:12]
+        if c and c not in seen:
+            seen.add(c)
+            out.append({"city": c, "country": s.get("country") or None})
+    return out[:MAX_CONTEXT]
+
+
+def _trip_pois(itinerary):
+    """Named places the traveler mentioned: strong clues for which same-name town is meant."""
+    out = []
+    for p in itinerary.get("pois", []) or []:
+        if p.get("name"):
+            out.append({"name": p["name"], "city": p.get("city") or None})
+    return out[:MAX_CONTEXT]
 
 
 def _country_of(itinerary):
@@ -49,14 +63,18 @@ DOMINANCE = 20  # the top candidate is this many times larger than the runner-up
 
 
 def _dominant(cands):
-    return bool(cands[0].get("pop")) and cands[0]["pop"] >= DOMINANCE * max(cands[1].get("pop") or 0, 1)
+    """The largest candidate by population, if it is DOMINANCE times the runner-up (list order is name-match first, not size)."""
+    ranked = sorted(cands, key=lambda c: c.get("pop") or 0, reverse=True)
+    if ranked[0].get("pop") and ranked[0]["pop"] >= DOMINANCE * max(ranked[1].get("pop") or 0, 1):
+        return ranked[0]
+    return None
 
 
 def find(itinerary, max_items=MAX_ITEMS):
     """Return (items, private). `items` is safe to send to Ember: ids, labels, context, no coordinates.
     `private[key][candidate_id]` holds {point, source, label} for local use only."""
     items, private = [], {}
-    trip = _trip_context(itinerary)
+    stops, trip_pois = _trip_stops(itinerary), _trip_pois(itinerary)
     ctry = _country_of(itinerary)
     # Pass 1: which stays are ambiguous. The rest are anchors for "how far is each candidate from the trip".
     amb, anchors = {}, []
@@ -65,8 +83,9 @@ def find(itinerary, max_items=MAX_ITEMS):
         if not isinstance(city, str) or not city.strip():
             continue
         cands = [] if _is_settled_stay(city, s.get("country")) else geo_lookup.city_candidates(city, s.get("country"), limit=MAX_CANDIDATES)
-        if len(cands) >= 2 and _dominant(cands):
-            anchors.append((s.get("seq"), cands[0]["point"]))  # e.g. Paris FR vs Paris TX: no question to ask
+        top = _dominant(cands) if len(cands) >= 2 else None
+        if top:
+            anchors.append((s.get("seq"), top["point"]))  # e.g. Paris FR vs Paris TX: no question to ask
             continue
         if len(cands) >= 2:
             amb[s.get("seq")] = cands
@@ -98,7 +117,7 @@ def find(itinerary, max_items=MAX_ITEMS):
                          "label": "%s (%s)" % (c["label"], ", ".join(x for x in (c.get("region"), c["country"]) if x))}
         items.append({"item": key, "kind": "stay", "written_as": s.get("input_label") or city,
                       "country_hint": s.get("country") or None, "note": s.get("note") or None,
-                      "trip_cities": trip, "candidates": shown})
+                      "trip_stops": stops, "trip_pois": trip_pois, "candidates": shown})
         private[key] = held
     for i, p in enumerate(itinerary.get("pois", []) or []):
         if len(items) >= max_items:
@@ -124,9 +143,30 @@ def find(itinerary, max_items=MAX_ITEMS):
             shown.append({"id": cid, "label": c["label"], "category": c["category"], "km_from_city": c["km_from_city"]})
             held[cid] = {"point": c["point"], "source": c["source"], "label": c["label"]}
         items.append({"item": key, "kind": "poi", "written_as": name, "city": city,
-                      "trip_cities": trip, "candidates": shown})
+                      "trip_stops": stops, "trip_pois": trip_pois, "candidates": shown})
         private[key] = held
     return items, private
+
+
+def population_picks(itinerary):
+    """Free, local, no model: when one same-name town is DOMINANCE times larger than the runner-up, use it.
+    Only returned when the default resolver would pin somewhere else (e.g. 'Saint Louis' -> a 7,000-person town in Michigan,
+    because it matches the official name exactly, instead of St. Louis, Missouri)."""
+    out = {}
+    for s in itinerary.get("stays", []) or []:
+        city = s.get("canonical_city")
+        if not isinstance(city, str) or not city.strip() or _is_settled_stay(city, s.get("country")):
+            continue
+        cands = geo_lookup.city_candidates(city, s.get("country"), limit=MAX_CANDIDATES)
+        top = _dominant(cands) if len(cands) >= 2 else None
+        if not top:
+            continue
+        cur, _ = geo_lookup.resolve(city, s.get("country"))
+        if cur and geo_lookup.haversine_km(cur, top["point"]) <= 25:
+            continue  # already right
+        label = "%s (%s)" % (top["label"], ", ".join(x for x in (top.get("region"), top["country"]) if x))
+        out["stay:%s" % s.get("seq")] = {"point": top["point"], "source": "population-dominant:" + top["source"], "label": label}
+    return out
 
 
 def picks_from_choices(choices, private):

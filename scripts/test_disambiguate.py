@@ -108,4 +108,9 @@ leg = next((f for f in withp["features"] if f["properties"]["kind"] == "leg"), N
 check(leg is not None and leg["geometry"]["coordinates"][1] == picks["stay:2"]["point"], "leg ends at the picked stay")
 b2, _ = build_geojson.build({"itinerary": trip}, [], None)
 check(json.dumps(base, sort_keys=True) == json.dumps(b2, sort_keys=True), "no picks -> output identical to before")
+# population rule: St. Louis MO (279k) beats Saint Louis MI (7k) without a model call
+stl = {"stays": [{"seq": 1, "canonical_city": "Chicago", "country": "US", "nights": 1}, {"seq": 2, "canonical_city": "Saint Louis", "country": "US", "nights": 1}], "pois": []}
+check([i["item"] for i in ambiguity.find(stl)[0]] == [], "a 37x larger town is not sent to the model")
+pp = ambiguity.population_picks(stl)
+check("stay:2" in pp and "MO" in pp["stay:2"]["label"] and pp["stay:2"]["source"].startswith("population-dominant:"), "population rule picks St. Louis, Missouri locally")
 sys.exit(1 if failed else 0)

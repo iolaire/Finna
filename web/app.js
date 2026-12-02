@@ -202,15 +202,17 @@ function compilePayload(formData, label) {
           var rep = d.report || {};
           picks = d.picks || null;
           if (rep.cost_usd) { sessSpend += rep.cost_usd; document.getElementById("sess").textContent = "$" + sessSpend.toFixed(4); }
-          if (!rep.items) { disambigOut.textContent = "Disambiguation: nothing ambiguous, no extra call, $0"; return; }
-          var lines = ["Disambiguation: " + rep.items + " ambiguous · " + Object.keys(picks || {}).length + " picked · " +
+          var popn = Object.keys(rep.population_picks || {}).map(function (k) { return rep.population_picks[k]; });
+          var popLine = popn.length ? "\n  by population rule (no model, $0): " + popn.join(", ") : "";
+          if (!rep.items) { disambigOut.textContent = "Disambiguation: nothing needed a model call, $0" + popLine; return; }
+          var lines = ["Disambiguation: " + rep.items + " ambiguous · " + Object.keys(rep.choices || {}).filter(function (k) { return rep.choices[k]; }).length + " picked · " +
             (rep.cache_hit ? "cached, $0" : rep.calls + " extra call, $" + rep.cost_usd) + " · " + rep.latency_ms + "ms"];
           (rep.offered || []).forEach(function (it) {
             var pk = picks && picks[it.item];
             lines.push("  " + it.written_as + (it.city ? " (" + it.city + ")" : "") + " → " + (pk ? pk.label : "none, local pin kept") +
               "  [" + it.candidates.length + " candidates]");
           });
-          disambigOut.textContent = lines.join("\n");
+          disambigOut.textContent = lines.join("\n") + popLine;
         }).catch(function (e) {
           disambigOut.textContent = "Disambiguation skipped (" + e + "): local pins kept.";
         });

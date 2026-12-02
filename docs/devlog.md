@@ -13,6 +13,13 @@ Running build journal. Newest entries FIRST. Updated at each milestone (phase co
 - Tests: `scripts/test_disambiguate.py` (21 offline checks, stubbed model), boundary test registers `disambiguate` as core and `ambiguity` as renderer. Web UI: new checkbox (off by default) calls `/disambiguate` between compile and render, passes `picks` to `/geojson`, lists each decision in the panel, and badges picked pins. Browser check: Boston, Portland, Bar Harbor with the box checked made one call ($0.000148) and drew Portland, Maine; a repeat was cached at $0.
 - Bug found while checking the map (predates this step): leg endpoints were looked up by bare city name, so Boston became Boston, Lincolnshire (UK) and Portland became Portland, Victoria (Australia), drawing legs across oceans. `build_geojson` now passes the stay's country to the leg lookup. Stays and legs now agree.
 
+## 2026-12-02 (15:40 UTC) — Disambiguation context: stop countries, trip POIs, population rule
+**iolaire (pairing with Kiro)**
+- Ember now receives `trip_stops` (city plus country for every stop) and `trip_pois` (named places the traveler mentioned) with each ambiguous item, instead of bare city names. Still no coordinates.
+- Added 3 measurement cases where a named place is the only clue (Lincoln Presidential Library, Portland Head Light, Mizzou campus). Ember 3/3; the nearest-stop heuristic cannot work there. Totals over 16 cases: today's resolver 1, heuristic 10, Ember 15 at $0.0024 total ($0.000148 per call). The one miss is the Bolivia case where the right town was not offered; Ember answered `none`.
+- Two bugs found while inspecting the payload: the dominance rule compared the first two candidates in name-match order instead of the two largest (so St. Louis, MO at 37x was still asked about), and a skipped question left the old resolver free to pin the small town (Saint Louis, MI). Dominant towns now get a free local pick (`population-dominant:*`), shown in the panel, no model call.
+- Tests: 23 offline checks pass.
+
 ## 2026-12-02 (14:36 UTC) — Audio narration input and media size limits
 **iolaire (pairing with Kiro)**
 - `/compile` accepts spoken narrations (MP3, WAV, AIFF/AIFC, M4A, OGG, FLAC, WebM). Ember takes MP3 and WAV, so `scripts/media_prep.py` converts to mono 16 kHz 32 kbps MP3 with pauses over 0.7 s removed and rejects over 10 minutes. ffmpeg is told the container explicitly and restricted to local files.

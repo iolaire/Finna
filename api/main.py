@@ -254,11 +254,12 @@ def _disambiguate(itinerary, force=False):
     Ember sees ids and labels only. Coordinates stay in `private` and are mapped back locally."""
     t0 = time.time()
     items, private = ambiguity.find(itinerary or {})
+    auto = ambiguity.population_picks(itinerary or {})  # free local rule, no model
     report = {"items": len(items), "offered": items, "choices": {}, "invalid": 0, "cache_hit": False,
-              "cost_usd": 0.0, "usage": None, "calls": 0}
+              "cost_usd": 0.0, "usage": None, "calls": 0, "population_picks": {k: v["label"] for k, v in auto.items()}}
     if not items:
         report["latency_ms"] = int((time.time() - t0) * 1000)
-        return {"picks": {}, "report": report}
+        return {"picks": auto, "report": report}
     key = cache.cache_key_for(json.dumps(items, sort_keys=True, ensure_ascii=False),
                               prompt_version=disambig.PROMPT_VERSION, model=MODEL)
     hit = None if force else cache.get_cached(key)
@@ -275,7 +276,7 @@ def _disambiguate(itinerary, force=False):
         cache.put_cached(key, {"choices": choices, "invalid": out["invalid"]})
     report["choices"] = choices
     report["latency_ms"] = int((time.time() - t0) * 1000)
-    return {"picks": ambiguity.picks_from_choices(choices, private), "report": report}
+    return {"picks": dict(auto, **ambiguity.picks_from_choices(choices, private)), "report": report}
 @app.post("/disambiguate")
 async def disambiguate_endpoint(payload: dict, force: bool = Query(False)):
     """Body: {"itinerary": <itinerary from /compile>}. Returns {"picks", "report"}; pass `picks` to /geojson."""
