@@ -11,8 +11,6 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import {Card} from '../Demo';
-import {TAGLINE, TITLE} from '../segments';
 import {
   ChipGroup,
   Clip,
@@ -25,7 +23,7 @@ import {
   TITLE_SECONDS,
   Zoom,
 } from './plan';
-import {ScaleStats} from './ScaleStats';
+import {ClosingScreen, ScaleStats} from './ScaleStats';
 
 export const finalFrames = (fps: number) =>
   Math.round(TITLE_SECONDS * fps) +
@@ -319,7 +317,7 @@ export const Final: React.FC = () => {
   return (
     <AbsoluteFill style={{background: '#0b1220'}}>
       <Sequence durationInFrames={titleFrames} name="title">
-        <Card title={TITLE} subtitle={TAGLINE} />
+        <ClosingScreen />
       </Sequence>
       {sections.map((s) => {
         const from = cursor;

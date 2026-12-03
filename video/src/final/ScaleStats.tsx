@@ -14,6 +14,7 @@ import {AbsoluteFill, Easing, interpolate, useCurrentFrame, useVideoConfig} from
 const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const ACCENT = '#38bdf8';
 const GOOD = '#34d399';
+const BACKDROP = 'radial-gradient(circle at 50% 40%, #16233f 0%, #0b1220 70%)';
 
 type Beat = {a: number; b: number};
 const BEATS: Record<string, Beat> = {
@@ -80,6 +81,40 @@ const Eyebrow: React.FC<{text: string}> = ({text}) => (
   </div>
 );
 
+const ClosingContent: React.FC = () => (
+  <div style={{textAlign: 'center'}}>
+    <div style={{fontSize: 190, fontWeight: 800}}>Finna</div>
+    <div style={{fontSize: 50, marginTop: 8, opacity: 0.9}}>
+      Zero-bloat, deterministic, spatial compilation
+    </div>
+    <div style={{fontSize: 40, marginTop: 30, color: ACCENT}}>Powered by Muse Ember</div>
+  </div>
+);
+
+/** The closing screen, reused as the opening title: fully visible from frame 0, fades out at the end. */
+export const ClosingScreen: React.FC = () => {
+  const frame = useCurrentFrame();
+  const {durationInFrames} = useVideoConfig();
+  const op = interpolate(frame, [durationInFrames - 10, durationInFrames], [1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  return (
+    <AbsoluteFill
+      style={{
+        fontFamily: font,
+        color: 'white',
+        background: BACKDROP,
+        justifyContent: 'center',
+        alignItems: 'center',
+        opacity: op,
+      }}
+    >
+      <ClosingContent />
+    </AbsoluteFill>
+  );
+};
+
 export const ScaleStats: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -102,13 +137,7 @@ export const ScaleStats: React.FC = () => {
       }),
     );
   return (
-    <AbsoluteFill
-      style={{
-        fontFamily: font,
-        color: 'white',
-        background: 'radial-gradient(circle at 50% 40%, #16233f 0%, #0b1220 70%)',
-      }}
-    >
+    <AbsoluteFill style={{fontFamily: font, color: 'white', background: BACKDROP}}>
       <Stage beat={BEATS.corpus}>
         <div>
           <Eyebrow text="Unit economics at scale" />
@@ -189,13 +218,7 @@ export const ScaleStats: React.FC = () => {
         </div>
       </Stage>
       <Stage beat={BEATS.close}>
-        <div style={{textAlign: 'center'}}>
-          <div style={{fontSize: 190, fontWeight: 800}}>Finna</div>
-          <div style={{fontSize: 50, marginTop: 8, opacity: 0.9}}>
-            Zero-bloat, deterministic, spatial compilation
-          </div>
-          <div style={{fontSize: 40, marginTop: 30, color: ACCENT}}>Powered by Muse Ember</div>
-        </div>
+        <ClosingContent />
       </Stage>
     </AbsoluteFill>
   );

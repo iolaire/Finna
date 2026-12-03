@@ -1,7 +1,9 @@
 # Finna — zero-bloat travel itinerary compiler
 
 > Muse Ember Hackathon entry (Cerebral Valley, Nov 23 – Dec 2, 2026). Solo, open-source, built on Muse Ember for under $10.
-> **Scale result:** 100 trips compiled for $0.32 total ($0.0032 per trip), 100/100 schema-conformant. Total traced spend for the whole build: about $1.02 of the $10 budget.
+> **Scale result:** 100 trips compiled for $0.32 total ($0.0032 per trip), 100/100 schema-conformant. Total traced spend for the whole build: about $1.06 of the $10 budget.
+
+**Demo video (2:43):** [https://youtu.be/nWqUpcaYgQM](https://youtu.be/nWqUpcaYgQM)
 
 **Finna is a zero-bloat travel itinerary compiler that transforms freeform, conversational trip narratives into structured, chronologically sequenced OpenStreetMap Overpass queries and GeoJSON layers.** By using Muse Ember as a single-shot extraction and canonicalization engine, it discards conversational chatter to isolate routes, transit modes, and POIs, turning messy memories into interactive spatial map features for fractions of a cent per trip.
 
@@ -11,7 +13,7 @@ Finna output: chronologically sequenced stays (Warsaw 3n → Łódź 1n → Pozn
 
 ## *How this was built.
 
-The code in this repository was written with Muse Spark 1.3 (Contributor mode) in the DeepSeek harness, and in Kiro IDE with the model setting on Auto. The project was designed so that every Muse Ember API call on the information-processing side (extraction, the optional disambiguation step, and the benchmarks) stays within the $10 Muse Ember budget. Each call is traced in `telemetry/muse_ember_traces.jsonl`, and the whole build used about $1.02 across 474 traced calls.
+The code in this repository was written with Muse Spark 1.3 (Contributor mode) in the DeepSeek harness, and in Kiro IDE with the model setting on Auto. The project was designed so that every Muse Ember API call on the information-processing side (extraction, the optional disambiguation step, and the benchmarks) stays within the $10 Muse Ember budget. Each call is traced in `telemetry/muse_ember_traces.jsonl`, and the whole build used about $1.06 across 485 traced calls.
 
 
 ## Who this is for
@@ -299,12 +301,14 @@ Rubric source: `docs/rules/Details – Muse Ember Hackathon – Cerebral Valley.
 ## Submission checklist
 
 - [x] Public repo (this one)
-- [ ] 3-min demo video (hackathon-only work, clearly attributed)
+- [x] Demo video (hackathon-only work, clearly attributed): [youtu.be/nWqUpcaYgQM](https://youtu.be/nWqUpcaYgQM)
 - [x] Project description
-- [ ] Prompt/token trace: screenshot of Usage page (Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl` (+ `/export` Trajectory JSON if Muse Code was used)
-- [ ] Spend ≤ $10, new work only, no banned-category content
+- [x] Prompt/token trace: screenshot of the Usage page ([docs/usage-page-nov23-dec2.png](docs/usage-page-nov23-dec2.png), Nov 23 – Dec 2, Muse Ember filter) + `telemetry/muse_ember_traces.jsonl`
+- [x] Spend ≤ $10, new work only, no banned-category content
 
 ## Cost & timing (measured, live Ember calls)
+Final tally for the whole build (every traced call in `telemetry/muse_ember_traces.jsonl`, Nov 25 – Dec 2): **485 calls, 359,093 input tokens (122,640 of them cached), 2,062,512 output tokens, $1.0554 of the $10 budget.**
+
 
 Per-example compiles (single-shot extraction, temp 0) and the full batch run. Reproduce any row with `scripts/compile_itinerary.py` / `scripts/run_batch_benchmark.py --n 100 --confirm-full` (full runs refuse without the flag, and abort if they'd breach the $10 budget).
 
@@ -353,8 +357,9 @@ Probe tiers (live Overpass, midday): Poland 4 area / 1 exact (Manufaktura, count
 - [x] Exports: GeoJSON and GPX 1.1 with provenance badges.
 - [x] Optional bounded disambiguation (tool calling, off by default): 15/16 correct on the measured cases for $0.0024.
 - [x] Web UI: static MapLibre page served by FastAPI, with a live spend bar.
-- [x] Trace: `telemetry/muse_ember_traces.jsonl` logs every Ember call (about $1.02 of the $10 budget, 474 traced calls).
-- [ ] 3-minute demo video and Usage page screenshot (see the submission checklist).
+- [x] Trace: `telemetry/muse_ember_traces.jsonl` logs every Ember call (about $1.06 of the $10 budget, 485 traced calls).
+- [x] Demo video: [youtu.be/nWqUpcaYgQM](https://youtu.be/nWqUpcaYgQM)
+- [x] Usage page screenshot: [docs/usage-page-nov23-dec2.png](docs/usage-page-nov23-dec2.png)
 
 Prior work: [Vegrún](https://vegrún.com) — multi-modal mapping platform (Python/Flask, React, MapLibre, PMTiles) that informed Finna's validation-loop design. Finna itself is new hackathon work.
 
