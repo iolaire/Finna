@@ -9,7 +9,10 @@ Usage:
 """
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+ET = ZoneInfo("America/New_York")
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -90,7 +93,7 @@ def main():
         pitch_notes.strip() or "(no pitch provided)",
     )
     filled += (
-        f"\n\n---\n\n# Live Entry Materials (auto-filled {datetime.now(timezone.utc).date().isoformat()})\n\n"
+        f"\n\n---\n\n# Live Entry Materials (auto-filled {datetime.now(ET).date().isoformat()})\n\n"
         f"### 1. Project pitch/notes\n{pitch_notes}\n\n"
         f"### 2. Extra\n{extra or '(none)'}\n\n"
         f"### 3. Repo tree\n{repo_tree()}\n\n"
@@ -106,7 +109,7 @@ def main():
         if not out_path.is_absolute():
             out_path = ROOT_DIR / out_path
     else:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now(ET).strftime("%Y%m%d-%H%M%S")
         out_path = ROOT_DIR / "telemetry" / f"score-prompt-{stamp}.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(filled, encoding="utf-8")
