@@ -9,3 +9,5 @@ versions/*/*.mp4
 audio/recordings/*
 !audio/recordings/.gitkeep
 audio/alternates/
+# Copied from audio/master by `npm run prep` (Remotion serves only public/)
+public/narration/

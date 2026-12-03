@@ -7,6 +7,8 @@
     "studio": "remotion studio",
     "build": "remotion render Demo out/demo.mp4",
     "build:intro": "remotion render Intro out/intro.mp4",
+    "prep": "mkdir -p public/narration && cp audio/master/*.mp3 public/narration/",
+    "build:final": "npm run prep && remotion render Final out/final.mp4",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

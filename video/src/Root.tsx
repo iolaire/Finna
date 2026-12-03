@@ -4,6 +4,7 @@ import {FPS, HEIGHT, WIDTH} from './config';
 import {Demo, totalFrames} from './Demo';
 import {Segment, segments} from './segments';
 import {introSegments} from './segmentsIntro';
+import {Final, finalFrames} from './final/Final';
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -25,6 +26,14 @@ export const RemotionRoot: React.FC = () => {
       fps={FPS}
       durationInFrames={totalFrames(introSegments, FPS, false)}
       defaultProps={{segments: introSegments as Segment[], cards: false}}
+    />
+    <Composition
+      id="Final"
+      component={Final}
+      width={WIDTH}
+      height={HEIGHT}
+      fps={FPS}
+      durationInFrames={finalFrames(FPS)}
     />
     </>
   );

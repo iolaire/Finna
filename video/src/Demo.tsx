@@ -25,7 +25,7 @@ export const totalFrames = (segs: Segment[], fps: number, cards = true) =>
 
 const font = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
-const Card: React.FC<{title: string; subtitle?: string}> = ({title, subtitle}) => {
+export const Card: React.FC<{title: string; subtitle?: string}> = ({title, subtitle}) => {
   const frame = useCurrentFrame();
   const {durationInFrames} = useVideoConfig();
   const opacity = interpolate(
